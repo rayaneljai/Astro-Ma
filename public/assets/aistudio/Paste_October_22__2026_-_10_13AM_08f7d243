@@ -1,0 +1,923 @@
+<!DOCTYPE html>
+<html lang="fr" class="dark h-full">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Odyssée Cosmique - Quiz Système Solaire</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        space: {
+                            900: '#0B0D1B',
+                            800: '#13172E',
+                            700: '#1E2342',
+                            accent: '#6366F1',
+                            neonCyan: '#06B6D4',
+                            neonPink: '#EC4899',
+                            neonGold: '#F59E0B'
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        display: ['Space Grotesk', 'sans-serif']
+                    },
+                    boxShadow: {
+                        'neon-cyan': '0 0 15px rgba(6, 182, 212, 0.5)',
+                        'neon-purple': '0 0 15px rgba(99, 102, 241, 0.5)',
+                        'neon-pink': '0 0 15px rgba(236, 72, 153, 0.5)',
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #050714;
+            color: #E2E8F0;
+            overflow-x: hidden;
+        }
+        h1, h2, h3, .font-display {
+            font-family: 'Space Grotesk', sans-serif;
+        }
+        canvas#starsCanvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 0;
+        }
+        .glass-panel {
+            background: rgba(19, 23, 46, 0.7);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .glass-button {
+            background: rgba(30, 35, 66, 0.8);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .glass-button:hover:not(:disabled) {
+            border-color: rgba(99, 102, 241, 0.6);
+            box-shadow: 0 0 15px rgba(99, 102, 241, 0.3);
+            transform: translateY(-2px);
+        }
+        .pulse-slow {
+            animation: pulse 4s infinite ease-in-out;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 0.4; transform: scale(1); }
+            50% { opacity: 0.8; transform: scale(1.05); }
+        }
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0B0D1B;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #1E2342;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #6366F1;
+        }
+    </style>
+</head>
+<body class="min-h-full flex flex-col justify-between relative selection:bg-indigo-500 selection:text-white">
+
+    <!-- Starfield Canvas Background -->
+    <canvas id="starsCanvas"></canvas>
+
+    <!-- Floating Nebulas in Background -->
+    <div class="fixed top-1/4 -left-20 w-96 h-96 bg-purple-900/30 rounded-full blur-3xl pointer-events-none pulse-slow"></div>
+    <div class="fixed bottom-1/4 -right-20 w-96 h-96 bg-cyan-900/30 rounded-full blur-3xl pointer-events-none pulse-slow" style="animation-delay: 2s;"></div>
+
+    <!-- Header Navigation -->
+    <header class="relative z-10 w-full max-w-5xl mx-auto px-4 py-4 flex items-center justify-between">
+        <div class="flex items-center gap-3 cursor-pointer" onclick="goHome()">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 to-cyan-400 flex items-center justify-center shadow-lg shadow-indigo-500/30">
+                <i data-lucide="orbit" class="w-6 h-6 text-white"></i>
+            </div>
+            <div>
+                <span class="font-display font-bold text-xl tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-white via-indigo-200 to-cyan-300">
+                    ASTROQUIZ
+                </span>
+                <span class="block text-[10px] uppercase tracking-widest text-indigo-300 font-semibold -mt-1">
+                    Système Solaire
+                </span>
+            </div>
+        </div>
+
+        <!-- Mute Sound & Audio Toggle -->
+        <button id="soundToggleBtn" onclick="toggleSound()" class="glass-button p-2.5 rounded-xl text-slate-300 hover:text-white flex items-center gap-2 text-sm transition" title="Activer/Désactiver le son">
+            <i id="soundIcon" data-lucide="volume-2" class="w-5 h-5 text-cyan-400"></i>
+            <span id="soundLabel" class="hidden sm:inline text-xs font-medium">Sons On</span>
+        </button>
+    </header>
+
+    <!-- Main Content Container -->
+    <main class="relative z-10 w-full max-w-4xl mx-auto px-4 py-6 flex-grow flex items-center justify-center">
+
+        <!-- ================= ECRAiN 1: HOME MENU ================= -->
+        <section id="screenHome" class="w-full space-y-8 text-center animate-fade-in">
+            <!-- Hero Title -->
+            <div class="space-y-4">
+                <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-300 text-xs font-semibold uppercase tracking-widest backdrop-blur-sm">
+                    <i data-lucide="sparkles" class="w-3.5 h-3.5 text-indigo-400"></i>
+                    Aventure Interactive
+                </div>
+                <h1 class="text-4xl md:text-6xl font-extrabold text-white tracking-tight leading-tight">
+                    Prouvez vos connaissances sur le <span class="text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 via-cyan-400 to-pink-500">Système Solaire</span>
+                </h1>
+                <p class="text-slate-400 max-w-xl mx-auto text-sm md:text-base">
+                    Explorez les planètes, traquez les comètes et testez vos connaissances astronomiques. Saurez-vous devenir Commandant des Étoiles ?
+                </p>
+            </div>
+
+            <!-- Best Score Badge -->
+            <div id="bestScoreContainer" class="inline-flex items-center gap-3 px-5 py-2.5 rounded-2xl glass-panel border border-amber-500/30 text-amber-300 text-sm font-medium">
+                <i data-lucide="trophy" class="w-5 h-5 text-amber-400"></i>
+                <span>Meilleur Score : <strong id="bestScoreValue" class="text-white font-bold text-base">0</strong> pts</span>
+            </div>
+
+            <!-- Settings Options (Difficulty & Category) -->
+            <div class="glass-panel p-6 md:p-8 rounded-3xl max-w-2xl mx-auto space-y-6 text-left shadow-2xl">
+                <!-- Difficulty Selection -->
+                <div>
+                    <label class="block text-xs uppercase tracking-wider text-slate-400 font-semibold mb-3">
+                        1. Niveau de difficulté
+                    </label>
+                    <div class="grid grid-cols-3 gap-3">
+                        <button onclick="selectDifficulty('easy')" id="diff-easy" class="diff-btn glass-button p-3 rounded-2xl text-center border text-slate-300 hover:text-white transition">
+                            <i data-lucide="smile" class="w-5 h-5 mx-auto mb-1 text-emerald-400"></i>
+                            <div class="font-bold text-sm">Facile</div>
+                            <div class="text-[10px] text-slate-400">10 Q • 20s</div>
+                        </button>
+                        <button onclick="selectDifficulty('medium')" id="diff-medium" class="diff-btn glass-button p-3 rounded-2xl text-center border text-slate-300 hover:text-white transition active-diff border-indigo-500 bg-indigo-600/20 text-white shadow-neon-purple">
+                            <i data-lucide="zap" class="w-5 h-5 mx-auto mb-1 text-indigo-400"></i>
+                            <div class="font-bold text-sm">Moyen</div>
+                            <div class="text-[10px] text-slate-400">10 Q • 15s</div>
+                        </button>
+                        <button onclick="selectDifficulty('expert')" id="diff-expert" class="diff-btn glass-button p-3 rounded-2xl text-center border text-slate-300 hover:text-white transition">
+                            <i data-lucide="flame" class="w-5 h-5 mx-auto mb-1 text-rose-400"></i>
+                            <div class="font-bold text-sm">Expert</div>
+                            <div class="text-[10px] text-slate-400">10 Q • 10s</div>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Theme Selection -->
+                <div>
+                    <label class="block text-xs uppercase tracking-wider text-slate-400 font-semibold mb-3">
+                        2. Thème du Quiz
+                    </label>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <button onclick="selectCategory('all')" id="cat-all" class="cat-btn glass-button p-3 rounded-2xl text-left flex items-center gap-3 border active-cat border-cyan-500 bg-cyan-600/20 text-white shadow-neon-cyan">
+                            <i data-lucide="globe" class="w-5 h-5 text-cyan-400 shrink-0"></i>
+                            <div>
+                                <div class="font-semibold text-xs">Tout Univers</div>
+                                <div class="text-[10px] text-slate-400">Mélange global</div>
+                            </div>
+                        </button>
+                        <button onclick="selectCategory('planets')" id="cat-planets" class="cat-btn glass-button p-3 rounded-2xl text-left flex items-center gap-3 border text-slate-300 hover:text-white">
+                            <i data-lucide="disc" class="w-5 h-5 text-indigo-400 shrink-0"></i>
+                            <div>
+                                <div class="font-semibold text-xs">Planètes & Lunes</div>
+                                <div class="text-[10px] text-slate-400">Astre & Géologie</div>
+                            </div>
+                        </button>
+                        <button onclick="selectCategory('missions')" id="cat-missions" class="cat-btn glass-button p-3 rounded-2xl text-left flex items-center gap-3 border text-slate-300 hover:text-white">
+                            <i data-lucide="rocket" class="w-5 h-5 text-pink-400 shrink-0"></i>
+                            <div>
+                                <div class="font-semibold text-xs">Exploration</div>
+                                <div class="text-[10px] text-slate-400">Sondes & Histoire</div>
+                            </div>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Start Button -->
+                <button onclick="startQuiz()" class="w-full py-4 rounded-2xl bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 text-white font-bold text-lg shadow-lg hover:shadow-pink-500/25 transition transform hover:-translate-y-0.5 active:translate-y-0 flex items-center justify-center gap-3">
+                    <i data-lucide="play" class="w-6 h-6 fill-current"></i>
+                    Démarrer la Mission
+                </button>
+            </div>
+        </section>
+
+        <!-- ================= ÉCRAN 2: INTERFACE QUIZ ================= -->
+        <section id="screenQuiz" class="w-full max-w-2xl mx-auto space-y-6 hidden">
+            <!-- Progress Bar & Question Stats Header -->
+            <div class="glass-panel p-4 rounded-2xl space-y-3">
+                <div class="flex items-center justify-between text-xs sm:text-sm font-medium">
+                    <div class="flex items-center gap-2 text-indigo-300">
+                        <span class="px-2.5 py-1 rounded-lg bg-indigo-500/20 border border-indigo-500/30 font-bold" id="questionCounter">Q 1/10</span>
+                        <span id="badgeCategory" class="hidden sm:inline-block text-slate-400 text-xs">Thème</span>
+                    </div>
+
+                    <!-- Live Score -->
+                    <div class="flex items-center gap-1.5 text-amber-300 font-bold">
+                        <i data-lucide="star" class="w-4 h-4 fill-amber-400 text-amber-400"></i>
+                        <span id="liveScore">0</span> pts
+                    </div>
+
+                    <!-- Timer Bar -->
+                    <div class="flex items-center gap-2 text-slate-300 font-mono font-bold">
+                        <i data-lucide="clock" class="w-4 h-4 text-cyan-400"></i>
+                        <span id="timerText">15s</span>
+                    </div>
+                </div>
+
+                <!-- Visual Progress Bar -->
+                <div class="w-full bg-space-900 h-2.5 rounded-full overflow-hidden p-0.5 border border-white/5">
+                    <div id="progressBar" class="h-full bg-gradient-to-r from-cyan-400 via-indigo-500 to-pink-500 rounded-full transition-all duration-300" style="width: 10%;"></div>
+                </div>
+            </div>
+
+            <!-- Question Card -->
+            <div class="glass-panel p-6 sm:p-8 rounded-3xl space-y-6 shadow-2xl relative overflow-hidden">
+                <h2 id="questionText" class="text-xl sm:text-2xl font-bold text-white leading-snug">
+                    Chargement de la question...
+                </h2>
+
+                <!-- Multiple Choice Options Grid -->
+                <div id="optionsContainer" class="grid grid-cols-1 gap-3">
+                    <!-- Dynamic Answer Buttons injected by JS -->
+                </div>
+
+                <!-- Immediate Feedback / Explanation Panel (Hidden initially) -->
+                <div id="explanationBox" class="hidden rounded-2xl p-4 sm:p-5 border transition-all duration-300 animate-fade-in space-y-2">
+                    <div class="flex items-center gap-2 font-bold text-sm" id="explanationTitle">
+                        <i id="explanationIcon" data-lucide="info" class="w-5 h-5"></i>
+                        <span id="explanationStatus">Explication</span>
+                    </div>
+                    <p id="explanationText" class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                        Explication informative ici.
+                    </p>
+                    <div class="pt-2 flex justify-end">
+                        <button id="nextBtn" onclick="nextQuestion()" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm flex items-center gap-2 shadow-lg transition">
+                            <span>Question Suivante</span>
+                            <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= ÉCRAN 3: RÉSULTATS ================= -->
+        <section id="screenResult" class="w-full max-w-xl mx-auto text-center space-y-6 hidden">
+            <div class="glass-panel p-8 rounded-3xl space-y-6 shadow-2xl border border-indigo-500/30">
+                <!-- Rank Badge Icon -->
+                <div class="w-24 h-24 mx-auto rounded-3xl bg-gradient-to-tr from-indigo-600 via-purple-600 to-pink-500 p-0.5 shadow-2xl shadow-indigo-500/40">
+                    <div class="w-full h-full bg-space-900 rounded-[22px] flex items-center justify-center">
+                        <i id="resultRankIcon" data-lucide="award" class="w-12 h-12 text-amber-400"></i>
+                    </div>
+                </div>
+
+                <!-- Rank Title & Subtitle -->
+                <div class="space-y-1">
+                    <div id="resultRankTitle" class="text-2xl sm:text-3xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-indigo-200 to-cyan-300">
+                        Commandant des Étoiles
+                    </div>
+                    <p id="resultMessage" class="text-slate-400 text-sm">
+                        Performance exceptionnelle à travers le cosmos !
+                    </p>
+                </div>
+
+                <!-- Detailed Stats Grid -->
+                <div class="grid grid-cols-3 gap-3 pt-2">
+                    <div class="p-3.5 rounded-2xl bg-space-900/60 border border-white/5 space-y-1">
+                        <div class="text-[11px] text-slate-400 uppercase tracking-wider font-semibold">Score</div>
+                        <div id="finalScore" class="text-lg sm:text-xl font-bold text-white">0 pts</div>
+                    </div>
+                    <div class="p-3.5 rounded-2xl bg-space-900/60 border border-white/5 space-y-1">
+                        <div class="text-[11px] text-slate-400 uppercase tracking-wider font-semibold">Précision</div>
+                        <div id="finalAccuracy" class="text-lg sm:text-xl font-bold text-cyan-400">0%</div>
+                    </div>
+                    <div class="p-3.5 rounded-2xl bg-space-900/60 border border-white/5 space-y-1">
+                        <div class="text-[11px] text-slate-400 uppercase tracking-wider font-semibold">Temps</div>
+                        <div id="finalTime" class="text-lg sm:text-xl font-bold text-pink-400">0s</div>
+                    </div>
+                </div>
+
+                <!-- Action Buttons -->
+                <div class="pt-4 flex flex-col sm:flex-row gap-3">
+                    <button onclick="startQuiz()" class="flex-1 py-3.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 text-white font-bold text-sm shadow-lg flex items-center justify-center gap-2 transition">
+                        <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+                        Rejouer
+                    </button>
+                    <button onclick="goHome()" class="flex-1 py-3.5 rounded-xl glass-button text-slate-300 hover:text-white font-semibold text-sm flex items-center justify-center gap-2 transition">
+                        <i data-lucide="sliders" class="w-4 h-4"></i>
+                        Changer de mode
+                    </button>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="relative z-10 w-full py-4 text-center text-xs text-slate-500">
+        Quiz Astronomique • Odyssée du Système Solaire
+    </footer>
+
+    <!-- JS Logic -->
+    <script>
+        /* ================= BANQUE DE QUESTIONS (20+ questions) ================= */
+        const questionsDatabase = [
+            // Planètes & Lunes
+            {
+                id: 1,
+                category: "planets",
+                question: "Quelle est la plus grande planète du système solaire ?",
+                options: ["Saturne", "Jupiter", "Neptune", "Uranus"],
+                correct: 1,
+                explanation: "Jupiter est un géante gazeuse si volumineuse qu'elle pourrait contenir plus de 1 300 Terre !"
+            },
+            {
+                id: 2,
+                category: "planets",
+                question: "Quelle planète est surnommée la 'Planète Rouge' ?",
+                options: ["Vénus", "Mercure", "Mars", "Jupiter"],
+                correct: 2,
+                explanation: "sa couleur rougeâtre est due à l'abondance d'oxyde de fer (rouille) à sa surface."
+            },
+            {
+                id: 3,
+                category: "planets",
+                question: "Quelle est la planète la plus chaude du système solaire ?",
+                options: ["Mercure", "Vénus", "Mars", "Jupiter"],
+                correct: 1,
+                explanation: "Bien que Mercure soit plus proche du Soleil, Vénus subit un effet de serre extrême générant des températures moyennes de 465°C !"
+            },
+            {
+                id: 4,
+                category: "planets",
+                question: "Quelle planète possède les anneaux les plus spectaculaires faits de glace et roche ?",
+                options: ["Uranus", "Neptune", "Saturne", "Jupiter"],
+                correct: 2,
+                explanation: "Saturne possède des milliers d'anneaux composés à 99% de particules de glace d'eau pur."
+            },
+            {
+                id: 5,
+                category: "planets",
+                question: "Quelle est la plus grande lune de notre système solaire (plus grande que Mercure) ?",
+                options: ["Titan (Saturne)", "Ganymède (Jupiter)", "Europe (Jupiter)", "Triton (Neptune)"],
+                correct: 1,
+                explanation: "Ganymède, lune de Jupiter, mesure 5 268 km de diamètre et possède son propre champ magnétique."
+            },
+            {
+                id: 6,
+                category: "planets",
+                question: "Quelle planète tourne sur elle-même presque complètement couchée sur son orbite ?",
+                options: ["Uranus", "Neptune", "Vénus", "Pluton"],
+                correct: 0,
+                explanation: "L'axe de rotation d'Uranus est incliné à 98°, probablement à la suite d'une collision géante passée."
+            },
+            {
+                id: 7,
+                category: "planets",
+                question: "Sur quelle planète se trouve le Mont Olympus, le plus grand volcan du système solaire ?",
+                options: ["Vénus", "La Terre", "Mars", "Io"],
+                correct: 2,
+                explanation: "Olympus Mons sur Mars culmine à près de 22 km de hauteur, soit près de trois fois l'Everest !"
+            },
+
+            // Missions & Exploration
+            {
+                id: 8,
+                category: "missions",
+                question: "Quelle sonde spatiale lancée en 1977 est la première à être entrée dans le milieu interstellaire ?",
+                options: ["Voyager 1", "Pioneer 10", "New Horizons", "Cassini"],
+                correct: 0,
+                explanation: "Voyager 1 a franchi l'héliopause en 2012 et continue d'émettre des données à plus de 24 milliards de kilomètres !"
+            },
+            {
+                id: 9,
+                category: "missions",
+                question: "Quel robot de la NASA s'est posé sur Mars en février 2021 avec le petit hélicoptère Ingenuity ?",
+                options: ["Curiosity", "Opportunity", "Perseverance", "Spirit"],
+                correct: 2,
+                explanation: "Perseverance explore le cratère Jezero à la recherche de traces d'une vie microbienne passée."
+            },
+            {
+                id: 10,
+                category: "missions",
+                question: "Quelle mission spatiale de l'ESA a réussi l'exploit d'atterrir sur la comète 67P/Tchourioumov en 2014 ?",
+                options: ["Rosetta (avec le poseur Philae)", "Hayabusa 2", "Dawn", "Juno"],
+                correct: 0,
+                explanation: "Rosetta et son atterrisseur Philae ont accompli le premier appontage contrôlé sur un noyau cométaire."
+            },
+            {
+                id: 11,
+                category: "missions",
+                question: "En quelle année l'Homme a-t-il marché pour la première fois sur la Lune (Apollo 11) ?",
+                options: ["1961", "1969", "1972", "1975"],
+                correct: 1,
+                explanation: "Le 20 juillet 1969, Neil Armstrong et Buzz Aldrin sont devenus les premiers hommes à fouler le sol lunaire."
+            },
+
+            // Curiosités Cosmiques & Sciences
+            {
+                id: 12,
+                category: "curiosities",
+                question: "Combien de temps faut-il environ à la lumière du Soleil pour atteindre la Terre ?",
+                options: ["8 secondes", "8 minutes", "8 heures", "Instantanné"],
+                correct: 1,
+                explanation: "À 300 000 km/s, la lumière met environ 8 minutes et 20 secondes pour parcourir les 150 millions de km."
+            },
+            {
+                id: 13,
+                category: "curiosities",
+                question: "Où se situe la ceinture principale d'astéroïdes du système solaire ?",
+                options: ["Entre la Terre et Mars", "Entre Mars et Jupiter", "Au-delà de Neptune", "Autour du Soleil"],
+                correct: 1,
+                explanation: "La ceinture d'astéroïdes abrite des millions de blocs rocheux entre les orbites de Mars et Jupiter."
+            },
+            {
+                id: 14,
+                category: "curiosities",
+                question: "En quelle année la planète Pluton a-t-elle été reclassée en 'planète naine' ?",
+                options: ["1998", "2006", "2012", "2018"],
+                correct: 1,
+                explanation: "L'Union Astronomique Internationale a redéfini la notion de planète en 2006, créant la catégorie des planètes naines."
+            },
+            {
+                id: 15,
+                category: "curiosities",
+                question: "De quoi est principalement composée la queue lumineuse d'une comète ?",
+                options: ["De lave en fusion", "De gaz et de poussières sublimés", "D'électricité stitique", "De métaux purs"],
+                correct: 1,
+                explanation: "À l'approche du Soleil, la glace de la comète se sublime, libérant gaz et poussières repoussés par le vent solaire."
+            },
+            {
+                id: 16,
+                category: "curiosities",
+                question: "Quel astre représente à lui seul environ 99,86 % de la masse totale du système solaire ?",
+                options: ["Jupiter", "La Terre", "Le Soleil", "Saturne"],
+                correct: 2,
+                explanation: "Le Soleil domine totalement le système solaire par sa masse, imposant sa gravité à tous les autres corps."
+            }
+        ];
+
+        /* ================= GAME STATE VARIABLES ================= */
+        let currentDifficulty = 'medium'; // 'easy', 'medium', 'expert'
+        let currentCategory = 'all';     // 'all', 'planets', 'missions'
+        let activeQuestions = [];
+        let currentQuestionIndex = 0;
+        let score = 0;
+        let correctAnswersCount = 0;
+        let timerInterval = null;
+        let timeLeft = 15;
+        let totalTimeSpent = 0;
+        let quizStartTime = 0;
+        let isAnswered = false;
+        let soundEnabled = true;
+
+        // Difficulty Configs
+        const difficultyConfig = {
+            easy: { questionsCount: 8, timePerQuestion: 20, scoreMultiplier: 10 },
+            medium: { questionsCount: 10, timePerQuestion: 15, scoreMultiplier: 15 },
+            expert: { questionsCount: 10, timePerQuestion: 10, scoreMultiplier: 25 }
+        };
+
+        /* ================= AUDIO SYNTHESIZER (Web Audio API) ================= */
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        let audioCtx = null;
+
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new AudioContext();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        function playSound(type) {
+            if (!soundEnabled) return;
+            try {
+                initAudio();
+                const now = audioCtx.currentTime;
+
+                if (type === 'correct') {
+                    // Arpeggio Success Chime
+                    const notes = [523.25, 659.25, 783.99, 1046.50]; // C5, E5, G5, C6
+                    notes.forEach((freq, idx) => {
+                        const osc = audioCtx.createOscillator();
+                        const gain = audioCtx.createGain();
+                        osc.type = 'sine';
+                        osc.frequency.setValueAtTime(freq, now + idx * 0.08);
+                        gain.gain.setValueAtTime(0.15, now + idx * 0.08);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.08 + 0.3);
+                        osc.connect(gain);
+                        gain.connect(audioCtx.destination);
+                        osc.start(now + idx * 0.08);
+                        osc.stop(now + idx * 0.08 + 0.3);
+                    });
+                } else if (type === 'wrong') {
+                    // Buzz / Error synth tone
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(150, now);
+                    osc.frequency.exponentialRampToValueAtTime(80, now + 0.3);
+                    gain.gain.setValueAtTime(0.2, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.3);
+                } else if (type === 'tick') {
+                    // Subtle Timer Tick
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(800, now);
+                    gain.gain.setValueAtTime(0.03, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.05);
+                } else if (type === 'click') {
+                    // UI Click Sound
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(400, now);
+                    gain.gain.setValueAtTime(0.05, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.04);
+                }
+            } catch (e) {
+                console.log("Audio not allowed or supported yet.", e);
+            }
+        }
+
+        function toggleSound() {
+            soundEnabled = !soundEnabled;
+            const icon = document.getElementById('soundIcon');
+            const label = document.getElementById('soundLabel');
+            if (soundEnabled) {
+                icon.setAttribute('data-lucide', 'volume-2');
+                label.innerText = "Sons On";
+                playSound('click');
+            } else {
+                icon.setAttribute('data-lucide', 'volume-x');
+                label.innerText = "Muet";
+            }
+            lucide.createIcons();
+        }
+
+        /* ================= STARFIELD BACKGROUND CANVAS ================= */
+        function initStars() {
+            const canvas = document.getElementById('starsCanvas');
+            const ctx = canvas.getContext('2d');
+            let width = canvas.width = window.innerWidth;
+            let height = canvas.height = window.innerHeight;
+
+            const stars = [];
+            const count = Math.floor((width * height) / 3000);
+
+            for (let i = 0; i < count; i++) {
+                stars.push({
+                    x: Math.random() * width,
+                    y: Math.random() * height,
+                    radius: Math.random() * 1.5,
+                    alpha: Math.random(),
+                    speed: 0.005 + Math.random() * 0.015
+                });
+            }
+
+            function animate() {
+                ctx.clearRect(0, 0, width, height);
+                stars.forEach(star => {
+                    star.alpha += star.speed;
+                    if (star.alpha > 1 || star.alpha < 0) {
+                        star.speed = -star.speed;
+                    }
+                    ctx.beginPath();
+                    ctx.arc(star.x, star.y, star.radius, 0, Math.PI * 2);
+                    ctx.fillStyle = `rgba(255, 255, 255, ${Math.abs(star.alpha)})`;
+                    ctx.fill();
+                });
+                requestAnimationFrame(animate);
+            }
+
+            window.addEventListener('resize', () => {
+                width = canvas.width = window.innerWidth;
+                height = canvas.height = window.innerHeight;
+            });
+
+            animate();
+        }
+
+        /* ================= UI CONTROLS & NAVIGATION ================= */
+        function selectDifficulty(diff) {
+            playSound('click');
+            currentDifficulty = diff;
+            document.querySelectorAll('.diff-btn').forEach(btn => {
+                btn.classList.remove('active-diff', 'border-indigo-500', 'bg-indigo-600/20', 'text-white', 'shadow-neon-purple');
+                btn.classList.add('text-slate-300');
+            });
+            const selectedBtn = document.getElementById(`diff-${diff}`);
+            selectedBtn.classList.add('active-diff', 'border-indigo-500', 'bg-indigo-600/20', 'text-white', 'shadow-neon-purple');
+        }
+
+        function selectCategory(cat) {
+            playSound('click');
+            currentCategory = cat;
+            document.querySelectorAll('.cat-btn').forEach(btn => {
+                btn.classList.remove('active-cat', 'border-cyan-500', 'bg-cyan-600/20', 'text-white', 'shadow-neon-cyan');
+                btn.classList.add('text-slate-300');
+            });
+            const selectedBtn = document.getElementById(`cat-${cat}`);
+            selectedBtn.classList.add('active-cat', 'border-cyan-500', 'bg-cyan-600/20', 'text-white', 'shadow-neon-cyan');
+        }
+
+        function updateBestScoreDisplay() {
+            const best = localStorage.getItem('astroquiz_best_score') || 0;
+            document.getElementById('bestScoreValue').innerText = best;
+        }
+
+        function goHome() {
+            playSound('click');
+            clearInterval(timerInterval);
+            document.getElementById('screenQuiz').classList.add('hidden');
+            document.getElementById('screenResult').classList.add('hidden');
+            document.getElementById('screenHome').classList.remove('hidden');
+            updateBestScoreDisplay();
+        }
+
+        /* ================= QUIZ LOGIC ================= */
+        function startQuiz() {
+            playSound('click');
+            initAudio();
+
+            // Filter questions by category
+            let pool = questionsDatabase;
+            if (currentCategory !== 'all') {
+                pool = questionsDatabase.filter(q => q.category === currentCategory);
+                if (pool.length < 5) pool = questionsDatabase; // Fallback if limited
+            }
+
+            // Shuffle pool & select required count
+            const shuffled = [...pool].sort(() => 0.5 - Math.random());
+            const count = difficultyConfig[currentDifficulty].questionsCount;
+            activeQuestions = shuffled.slice(0, Math.min(count, shuffled.length));
+
+            currentQuestionIndex = 0;
+            score = 0;
+            correctAnswersCount = 0;
+            quizStartTime = Date.now();
+
+            // Show Quiz Screen
+            document.getElementById('screenHome').classList.add('hidden');
+            document.getElementById('screenResult').classList.add('hidden');
+            document.getElementById('screenQuiz').classList.remove('hidden');
+
+            loadQuestion();
+        }
+
+        function loadQuestion() {
+            isAnswered = false;
+            const q = activeQuestions[currentQuestionIndex];
+            const cfg = difficultyConfig[currentDifficulty];
+
+            // UI Header Updates
+            document.getElementById('questionCounter').innerText = `Q ${currentQuestionIndex + 1}/${activeQuestions.length}`;
+            document.getElementById('liveScore').innerText = score;
+            document.getElementById('badgeCategory').innerText = getCategoryLabel(q.category);
+            
+            // Progress Bar
+            const progressPercent = ((currentQuestionIndex) / activeQuestions.length) * 100;
+            document.getElementById('progressBar').style.width = `${progressPercent}%`;
+
+            // Question Text
+            document.getElementById('questionText').innerText = q.question;
+
+            // Render Options
+            const container = document.getElementById('optionsContainer');
+            container.innerHTML = '';
+
+            q.options.forEach((opt, idx) => {
+                const btn = document.createElement('button');
+                btn.className = `option-btn w-full p-4 rounded-2xl glass-button text-left font-medium text-slate-200 hover:text-white flex items-center justify-between transition group`;
+                btn.onclick = () => checkAnswer(idx);
+                btn.innerHTML = `
+                    <div class="flex items-center gap-3">
+                        <span class="w-8 h-8 rounded-xl bg-space-900 border border-white/10 flex items-center justify-center text-xs font-bold text-indigo-300 group-hover:border-indigo-500/50">
+                            ${String.fromCharCode(65 + idx)}
+                        </span>
+                        <span class="text-sm sm:text-base">${opt}</span>
+                    </div>
+                    <i data-lucide="circle" class="w-5 h-5 text-slate-600 group-hover:text-indigo-400"></i>
+                `;
+                container.appendChild(btn);
+            });
+
+            // Hide Explanation Box
+            document.getElementById('explanationBox').classList.add('hidden');
+
+            // Timer Setup
+            timeLeft = cfg.timePerQuestion;
+            document.getElementById('timerText').innerText = `${timeLeft}s`;
+            
+            clearInterval(timerInterval);
+            timerInterval = setInterval(() => {
+                timeLeft--;
+                document.getElementById('timerText').innerText = `${timeLeft}s`;
+                if (timeLeft <= 3 && timeLeft > 0) playSound('tick');
+                
+                if (timeLeft <= 0) {
+                    clearInterval(timerInterval);
+                    handleTimeout();
+                }
+            }, 1000);
+
+            lucide.createIcons();
+        }
+
+        function checkAnswer(selectedIndex) {
+            if (isAnswered) return;
+            isAnswered = true;
+            clearInterval(timerInterval);
+
+            const q = activeQuestions[currentQuestionIndex];
+            const cfg = difficultyConfig[currentDifficulty];
+            const optionBtns = document.querySelectorAll('.option-btn');
+
+            optionBtns.forEach(btn => btn.disabled = true);
+
+            if (selectedIndex === q.correct) {
+                // Correct Answer
+                playSound('correct');
+                correctAnswersCount++;
+                const bonusPoints = timeLeft * 2;
+                const pointsEarned = cfg.scoreMultiplier + bonusPoints;
+                score += pointsEarned;
+
+                optionBtns[selectedIndex].classList.remove('glass-button');
+                optionBtns[selectedIndex].classList.add('bg-emerald-500/20', 'border-emerald-500', 'text-emerald-200', 'shadow-lg');
+                optionBtns[selectedIndex].querySelector('[data-lucide]').setAttribute('data-lucide', 'check-circle-2');
+                optionBtns[selectedIndex].querySelector('[data-lucide]').classList.add('text-emerald-400');
+
+                showExplanation(true, `Excellente réponse ! (+${pointsEarned} pts)`, q.explanation);
+            } else {
+                // Wrong Answer
+                playSound('wrong');
+                optionBtns[selectedIndex].classList.remove('glass-button');
+                optionBtns[selectedIndex].classList.add('bg-rose-500/20', 'border-rose-500', 'text-rose-200');
+                optionBtns[selectedIndex].querySelector('[data-lucide]').setAttribute('data-lucide', 'x-circle');
+                optionBtns[selectedIndex].querySelector('[data-lucide]').classList.add('text-rose-400');
+
+                // Highlight correct one
+                optionBtns[q.correct].classList.remove('glass-button');
+                optionBtns[q.correct].classList.add('bg-emerald-500/20', 'border-emerald-500/50', 'text-emerald-200');
+
+                showExplanation(false, "Mauvaise réponse !", q.explanation);
+            }
+
+            document.getElementById('liveScore').innerText = score;
+            lucide.createIcons();
+        }
+
+        function handleTimeout() {
+            if (isAnswered) return;
+            isAnswered = true;
+            playSound('wrong');
+
+            const q = activeQuestions[currentQuestionIndex];
+            const optionBtns = document.querySelectorAll('.option-btn');
+            optionBtns.forEach(btn => btn.disabled = true);
+
+            // Highlight correct answer
+            optionBtns[q.correct].classList.remove('glass-button');
+            optionBtns[q.correct].classList.add('bg-emerald-500/20', 'border-emerald-500/50', 'text-emerald-200');
+
+            showExplanation(false, "Temps écoulé !", q.explanation);
+            lucide.createIcons();
+        }
+
+        function showExplanation(isCorrect, statusText, explanationText) {
+            const box = document.getElementById('explanationBox');
+            const icon = document.getElementById('explanationIcon');
+            const status = document.getElementById('explanationStatus');
+            const text = document.getElementById('explanationText');
+
+            box.classList.remove('hidden', 'bg-emerald-500/10', 'border-emerald-500/30', 'bg-rose-500/10', 'border-rose-500/30');
+
+            if (isCorrect) {
+                box.classList.add('bg-emerald-500/10', 'border-emerald-500/30');
+                icon.setAttribute('data-lucide', 'sparkles');
+                icon.className = 'w-5 h-5 text-emerald-400';
+                status.className = 'flex items-center gap-2 font-bold text-sm text-emerald-300';
+            } else {
+                box.classList.add('bg-rose-500/10', 'border-rose-500/30');
+                icon.setAttribute('data-lucide', 'alert-circle');
+                icon.className = 'w-5 h-5 text-rose-400';
+                status.className = 'flex items-center gap-2 font-bold text-sm text-rose-300';
+            }
+
+            status.innerText = statusText;
+            text.innerHTML = `<strong class="text-white">Le saviez-vous ?</strong> ${explanationText}`;
+            box.classList.remove('hidden');
+
+            lucide.createIcons();
+        }
+
+        function nextQuestion() {
+            playSound('click');
+            currentQuestionIndex++;
+            if (currentQuestionIndex < activeQuestions.length) {
+                loadQuestion();
+            } else {
+                showResults();
+            }
+        }
+
+        /* ================= RESULTS SCREEN ================= */
+        function showResults() {
+            clearInterval(timerInterval);
+
+            const totalTime = Math.round((Date.now() - quizStartTime) / 1000);
+            const accuracy = Math.round((correctAnswersCount / activeQuestions.length) * 100);
+
+            // Save Best Score
+            const previousBest = parseInt(localStorage.getItem('astroquiz_best_score') || 0);
+            if (score > previousBest) {
+                localStorage.setItem('astroquiz_best_score', score);
+            }
+
+            // Rank evaluation
+            let rankTitle = "Astronaute Novice";
+            let rankIcon = "award";
+            let rankMessage = "Un premier pas prometteur dans l'exploration spatiale !";
+
+            if (accuracy >= 90) {
+                rankTitle = "Commandant des Étoiles";
+                rankIcon = "crown";
+                rankMessage = "Connaissances parfaites du Cosmos ! La NASA vous réclame !";
+            } else if (accuracy >= 70) {
+                rankTitle = "Explorateur Spatial";
+                rankIcon = "compass";
+                rankMessage = "Excellentes compétences astronomiques ! Prêt pour l'orbite.";
+            } else if (accuracy >= 40) {
+                rankTitle = "Cadet Spatiale";
+                rankIcon = "rocket";
+                rankMessage = "Pas mal ! Encore quelques sessions d'entraînement théorique.";
+            }
+
+            // Fill UI
+            document.getElementById('finalScore').innerText = `${score} pts`;
+            document.getElementById('finalAccuracy').innerText = `${accuracy}%`;
+            document.getElementById('finalTime').innerText = `${totalTime}s`;
+
+            document.getElementById('resultRankTitle').innerText = rankTitle;
+            document.getElementById('resultRankIcon').setAttribute('data-lucide', rankIcon);
+            document.getElementById('resultMessage').innerText = rankMessage;
+
+            // Toggle screens
+            document.getElementById('screenQuiz').classList.add('hidden');
+            document.getElementById('screenResult').classList.remove('hidden');
+
+            lucide.createIcons();
+        }
+
+        function getCategoryLabel(catKey) {
+            switch(catKey) {
+                case 'planets': return 'Planètes & Lunes';
+                case 'missions': return 'Exploration';
+                case 'curiosities': return 'Curiosités';
+                default: return 'Général';
+            }
+        }
+
+        // Init App on load
+        window.onload = function() {
+            initStars();
+            updateBestScoreDisplay();
+            lucide.createIcons();
+        };
+    </script>
+</body>
+</html>

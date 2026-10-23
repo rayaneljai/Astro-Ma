@@ -1,0 +1,6 @@
+{
+  "name": "Astro-Ma : L'Observatoire Universelle",
+  "description": "Observatoire spatial 3D immersif du Système Solaire, fiches planétaires de l'Agence Spatiale Canadienne, exploration 360° des surfaces, guide astronaute et SolarX AI.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
