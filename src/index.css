@@ -137,3 +137,39 @@ h1, h2, h3, .font-orbitron {
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(147, 51, 234, 0.8);
 }
+
+/* Mode Astrophotographie: Masquage propre des éléments UI pour capture céleste pure */
+html.astrophotography-mode header,
+html.astrophotography-mode footer,
+html.astrophotography-mode .hide-in-astrophoto {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: opacity 0.3s ease !important;
+}
+
+@keyframes astroma-laser-sweep {
+  0% {
+    transform: translateY(-8vh);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.65;
+  }
+  88% {
+    opacity: 0.65;
+  }
+  100% {
+    transform: translateY(108vh);
+    opacity: 0;
+  }
+}
+
+.astroma-laser-line {
+  animation: astroma-laser-sweep 5.5s linear infinite;
+}
+
+html.reduced-motion .astroma-laser-line {
+  animation: none !important;
+  opacity: 0.18;
+  transform: translateY(50vh);
+}

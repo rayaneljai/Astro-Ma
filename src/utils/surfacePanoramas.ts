@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 /**
- * High-quality 360° equirectangular panoramic sky dome textures for all 8 planets + the Moon
+ * High-quality 360° equirectangular panoramic sky dome textures for all 8 planets, the Moon, and 5 dwarf planets
  * Procedurally generated in 2048x1024 resolution.
  * Zero external network requests, zero 404 risk.
  */
@@ -45,6 +45,42 @@ export function createPlanetPanorama(planetId: string): THREE.CanvasTexture {
       break;
     case 'neptune':
       renderNeptunePanorama(ctx, width, height);
+      break;
+    case 'pluto':
+      renderPlutoPanorama(ctx, width, height);
+      break;
+    case 'ceres':
+      renderCeresPanorama(ctx, width, height);
+      break;
+    case 'eris':
+      renderErisPanorama(ctx, width, height);
+      break;
+    case 'haumea':
+      renderHaumeaPanorama(ctx, width, height);
+      break;
+    case 'makemake':
+      renderMakemakePanorama(ctx, width, height);
+      break;
+    case 'io':
+      renderIoPanorama(ctx, width, height);
+      break;
+    case 'europa':
+      renderEuropaPanorama(ctx, width, height);
+      break;
+    case 'ganymede':
+      renderGanymedePanorama(ctx, width, height);
+      break;
+    case 'titan':
+      renderTitanPanorama(ctx, width, height);
+      break;
+    case 'enceladus':
+      renderEnceladusPanorama(ctx, width, height);
+      break;
+    case 'phobos':
+      renderPhobosPanorama(ctx, width, height);
+      break;
+    case 'triton':
+      renderTritonPanorama(ctx, width, height);
       break;
     default:
       renderMarsPanorama(ctx, width, height);
@@ -629,3 +665,607 @@ function renderNeptunePanorama(ctx: CanvasRenderingContext2D, w: number, h: numb
   ctx.arc(mx + 4, my - 2, 11, 0, Math.PI * 2);
   ctx.fill();
 }
+
+// 10. PLUTO: Kuiper black starfield, pale blue tenuous nitrogen limb haze, giant Charon with crimson cap
+function renderPlutoPanorama(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, h * 0.68);
+  skyGrad.addColorStop(0, '#010207');
+  skyGrad.addColorStop(0.65, '#04091a');
+  skyGrad.addColorStop(0.9, '#162d54');
+  skyGrad.addColorStop(1, '#3b6ea5');
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, w, h);
+
+  // Crisp Kuiper Belt starfield
+  for (let i = 0; i < 1100; i++) {
+    const x = Math.random() * w;
+    const y = Math.random() * (h * 0.62);
+    const sz = Math.random() * 1.7;
+    ctx.fillStyle = Math.random() > 0.35 ? '#ffffff' : '#bfdbfe';
+    ctx.fillRect(x, y, sz, sz);
+  }
+
+  // Distant intense pinpoint Sun (39.5 AU)
+  const sunX = w * 0.32;
+  const sunY = h * 0.34;
+  const sunGlow = ctx.createRadialGradient(sunX, sunY, 1, sunX, sunY, 34);
+  sunGlow.addColorStop(0, '#ffffff');
+  sunGlow.addColorStop(0.25, 'rgba(224, 242, 254, 0.7)');
+  sunGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = sunGlow;
+  ctx.beginPath();
+  ctx.arc(sunX, sunY, 34, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(sunX, sunY, 3.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Giant Charon hanging stationary in Pluto's sky (~8x larger than Earth's Moon!)
+  const charonX = w * 0.66;
+  const charonY = h * 0.30;
+  const charonR = 62;
+  const charonHalo = ctx.createRadialGradient(charonX, charonY, charonR * 0.85, charonX, charonY, charonR * 1.45);
+  charonHalo.addColorStop(0, 'rgba(148, 163, 184, 0.35)');
+  charonHalo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = charonHalo;
+  ctx.beginPath();
+  ctx.arc(charonX, charonY, charonR * 1.45, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(charonX, charonY, charonR, 0, Math.PI * 2);
+  ctx.clip();
+  const cGrad = ctx.createRadialGradient(charonX - 18, charonY - 18, 6, charonX, charonY, charonR);
+  cGrad.addColorStop(0, '#cbd5e1');
+  cGrad.addColorStop(0.65, '#94a3b8');
+  cGrad.addColorStop(1, '#334155');
+  ctx.fillStyle = cGrad;
+  ctx.fillRect(charonX - charonR, charonY - charonR, charonR * 2, charonR * 2);
+  // Mordor Macula crimson-brown north polar cap on Charon
+  ctx.fillStyle = 'rgba(124, 45, 18, 0.72)';
+  ctx.beginPath();
+  ctx.ellipse(charonX, charonY - charonR * 0.68, charonR * 0.65, charonR * 0.28, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Faint blue atmospheric haze layers
+  for (let i = 0; i < 6; i++) {
+    ctx.fillStyle = `rgba(96, 165, 250, ${0.06 - i * 0.008})`;
+    ctx.fillRect(0, h * (0.50 + i * 0.015), w, 12);
+  }
+
+  // Water-ice Norgay Montes mountains & pinkish nitrogen horizon
+  ctx.fillStyle = '#5c493e';
+  ctx.beginPath();
+  ctx.moveTo(0, h * 0.59);
+  for (let x = 0; x <= w; x += 28) {
+    const peak = Math.sin(x * 0.011) * 24 + Math.cos(x * 0.037) * 14;
+    ctx.lineTo(x, h * 0.59 + peak);
+  }
+  ctx.lineTo(w, h);
+  ctx.lineTo(0, h);
+  ctx.closePath();
+  ctx.fill();
+}
+
+// 11. CERES: Asteroid belt pitch-black sky, crisp Sun, drifting asteroids, Occator salt crater ridges
+function renderCeresPanorama(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  ctx.fillStyle = '#010205';
+  ctx.fillRect(0, 0, w, h);
+
+  // Starfield
+  for (let i = 0; i < 1000; i++) {
+    const x = Math.random() * w;
+    const y = Math.random() * (h * 0.64);
+    const sz = Math.random() * 1.6;
+    ctx.fillStyle = Math.random() > 0.25 ? '#ffffff' : '#fef08a';
+    ctx.fillRect(x, y, sz, sz);
+  }
+
+  // Smaller bright Sun at 2.77 AU
+  const sunX = w * 0.46;
+  const sunY = h * 0.35;
+  const sunG = ctx.createRadialGradient(sunX, sunY, 5, sunX, sunY, 95);
+  sunG.addColorStop(0, 'rgba(255, 255, 255, 1)');
+  sunG.addColorStop(0.22, 'rgba(254, 249, 195, 0.8)');
+  sunG.addColorStop(0.55, 'rgba(251, 191, 36, 0.22)');
+  sunG.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = sunG;
+  ctx.beginPath();
+  ctx.arc(sunX, sunY, 95, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(sunX, sunY, 16, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Distant asteroid belt neighbors silhouetted against stars
+  const asteroids = [
+    { x: w * 0.18, y: h * 0.26, rx: 9, ry: 5, rot: 0.4 },
+    { x: w * 0.72, y: h * 0.22, rx: 12, ry: 7, rot: -0.3 },
+    { x: w * 0.84, y: h * 0.38, rx: 6, ry: 4, rot: 0.7 },
+  ];
+  ctx.fillStyle = '#9ca3af';
+  asteroids.forEach((a) => {
+    ctx.beginPath();
+    ctx.ellipse(a.x, a.y, a.rx, a.ry, a.rot, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // Rugged cratered rim + bright sodium carbonate salt highlights (Cerealia Facula)
+  ctx.fillStyle = '#3f3f46';
+  ctx.beginPath();
+  ctx.moveTo(0, h * 0.59);
+  for (let x = 0; x <= w; x += 26) {
+    let y = h * 0.59 + Math.sin(x * 0.014) * 16 + Math.sin(x * 0.048) * 9;
+    // Ahuna Mons cryovolcano dome on horizon
+    if (Math.abs(x - w * 0.25) < 110) {
+      y -= Math.cos(((x - w * 0.25) / 110) * (Math.PI / 2)) * 38;
+    }
+    ctx.lineTo(x, y);
+  }
+  ctx.lineTo(w, h);
+  ctx.lineTo(0, h);
+  ctx.closePath();
+  ctx.fill();
+
+  // Pale salt rim streak
+  ctx.fillStyle = 'rgba(226, 232, 240, 0.35)';
+  ctx.fillRect(w * 0.48, h * 0.62, 160, 6);
+}
+
+// 12. ERIS: Scattered disc extreme frontier, star-bright Sun, Dysnomia, ultra-bright methane frost horizon
+function renderErisPanorama(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  ctx.fillStyle = '#010208';
+  ctx.fillRect(0, 0, w, h);
+
+  // Dense crisp stars
+  for (let i = 0; i < 1300; i++) {
+    const x = Math.random() * w;
+    const y = Math.random() * (h * 0.65);
+    const sz = Math.random() * 1.6;
+    ctx.fillStyle = Math.random() > 0.3 ? '#ffffff' : '#e2e8f0';
+    ctx.fillRect(x, y, sz, sz);
+  }
+
+  // Ultra-distant pinpoint Sun (67.8 AU - looks like a blinding super-star)
+  const sunX = w * 0.52;
+  const sunY = h * 0.32;
+  const sunG = ctx.createRadialGradient(sunX, sunY, 1, sunX, sunY, 26);
+  sunG.addColorStop(0, '#ffffff');
+  sunG.addColorStop(0.35, 'rgba(224, 242, 254, 0.65)');
+  sunG.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = sunG;
+  ctx.beginPath();
+  ctx.arc(sunX, sunY, 26, 0, Math.PI * 2);
+  ctx.fill();
+  // Diffraction spikes
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(sunX - 18, sunY); ctx.lineTo(sunX + 18, sunY);
+  ctx.moveTo(sunX, sunY - 18); ctx.lineTo(sunX, sunY + 18);
+  ctx.stroke();
+
+  // Moon Dysnomia
+  ctx.fillStyle = '#94a3b8';
+  ctx.beginPath();
+  ctx.arc(w * 0.24, h * 0.28, 10, 0, Math.PI * 2);
+  ctx.fill();
+
+  // High-albedo gleaming methane snow horizon hills
+  ctx.fillStyle = '#cbd5e1';
+  ctx.beginPath();
+  ctx.moveTo(0, h * 0.60);
+  for (let x = 0; x <= w; x += 32) {
+    const y = h * 0.60 + Math.sin(x * 0.01) * 14 + Math.cos(x * 0.03) * 8;
+    ctx.lineTo(x, y);
+  }
+  ctx.lineTo(w, h);
+  ctx.lineTo(0, h);
+  ctx.closePath();
+  ctx.fill();
+}
+
+// 13. HAUMEA: Ellipsoid fast rotator with arching crystalline ring & moons Hi'iaka and Namaka
+function renderHaumeaPanorama(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, h * 0.68);
+  skyGrad.addColorStop(0, '#02020a');
+  skyGrad.addColorStop(0.75, '#0b0d24');
+  skyGrad.addColorStop(1, '#1e1b4b');
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, w, h);
+
+  // Slight rotational star streaks to evoke 3.9h fast spin
+  for (let i = 0; i < 950; i++) {
+    const x = Math.random() * w;
+    const y = Math.random() * (h * 0.64);
+    ctx.fillStyle = Math.random() > 0.3 ? 'rgba(255,255,255,0.9)' : 'rgba(196,181,253,0.85)';
+    ctx.fillRect(x, y, 2.8, 1.3);
+  }
+
+  // Luminous narrow icy ring arching overhead
+  ctx.save();
+  ctx.strokeStyle = 'rgba(226, 232, 240, 0.65)';
+  ctx.lineWidth = 10;
+  ctx.beginPath();
+  ctx.ellipse(w * 0.5, h * 0.16, w * 0.56, h * 0.34, 0.04, 0, Math.PI);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(192, 132, 252, 0.38)';
+  ctx.lineWidth = 18;
+  ctx.beginPath();
+  ctx.ellipse(w * 0.5, h * 0.16, w * 0.56, h * 0.34, 0.04, 0, Math.PI);
+  ctx.stroke();
+  ctx.restore();
+
+  // Pinpoint Sun + Moons Hi'iaka & Namaka
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(w * 0.36, h * 0.36, 3.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#e2e8f0';
+  ctx.beginPath();
+  ctx.arc(w * 0.72, h * 0.27, 8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#cbd5e1';
+  ctx.beginPath();
+  ctx.arc(w * 0.65, h * 0.33, 4.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Bright crystalline water-ice horizon
+  ctx.fillStyle = '#94a3b8';
+  ctx.beginPath();
+  ctx.moveTo(0, h * 0.59);
+  for (let x = 0; x <= w; x += 32) {
+    const y = h * 0.59 + Math.sin(x * 0.012) * 18 + Math.sin(x * 0.04) * 7;
+    ctx.lineTo(x, y);
+  }
+  ctx.lineTo(w, h);
+  ctx.lineTo(0, h);
+  ctx.closePath();
+  ctx.fill();
+}
+
+// 14. MAKEMAKE: Reddish tholin Kuiper plains, subtle amber twilight rim, charcoal moon MK2
+function renderMakemakePanorama(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, h * 0.68);
+  skyGrad.addColorStop(0, '#040206');
+  skyGrad.addColorStop(0.7, '#190a0c');
+  skyGrad.addColorStop(0.92, '#451a12');
+  skyGrad.addColorStop(1, '#7c2d12');
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, w, h);
+
+  for (let i = 0; i < 1000; i++) {
+    const x = Math.random() * w;
+    const y = Math.random() * (h * 0.60);
+    const sz = Math.random() * 1.6;
+    ctx.fillStyle = Math.random() > 0.3 ? '#ffffff' : '#fed7aa';
+    ctx.fillRect(x, y, sz, sz);
+  }
+
+  // Distant Sun
+  const sunX = w * 0.44;
+  const sunY = h * 0.36;
+  const sunG = ctx.createRadialGradient(sunX, sunY, 1, sunX, sunY, 30);
+  sunG.addColorStop(0, '#ffffff');
+  sunG.addColorStop(0.3, 'rgba(254, 215, 170, 0.65)');
+  sunG.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = sunG;
+  ctx.beginPath();
+  ctx.arc(sunX, sunY, 30, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Tiny dark moon MK2
+  ctx.fillStyle = '#57534e';
+  ctx.beginPath();
+  ctx.arc(w * 0.70, h * 0.30, 6, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Reddish-orange methane/tholin hills on horizon
+  ctx.fillStyle = '#5a2314';
+  ctx.beginPath();
+  ctx.moveTo(0, h * 0.60);
+  for (let x = 0; x <= w; x += 30) {
+    const y = h * 0.60 + Math.sin(x * 0.013) * 16 + Math.cos(x * 0.032) * 9;
+    ctx.lineTo(x, y);
+  }
+  ctx.lineTo(w, h);
+  ctx.lineTo(0, h);
+  ctx.closePath();
+  ctx.fill();
+}
+
+// Helper: draw banded gas/ice giant disk in a moon's sky
+function drawSkyPlanetDisk(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  radius: number,
+  bands: string[],
+  hasRing: boolean = false,
+  ringColor: string = 'rgba(245, 226, 178, 0.72)'
+) {
+  ctx.save();
+  if (hasRing) {
+    ctx.strokeStyle = ringColor;
+    ctx.lineWidth = Math.max(4, radius * 0.18);
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, radius * 2.15, radius * 0.42, -0.22, Math.PI, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.clip();
+
+  const bH = (radius * 2) / bands.length;
+  bands.forEach((col, idx) => {
+    ctx.fillStyle = col;
+    ctx.fillRect(cx - radius, cy - radius + idx * bH, radius * 2, bH + 2);
+  });
+
+  // Night terminator shadow across half the planet
+  const shadow = ctx.createLinearGradient(cx - radius, cy, cx + radius, cy);
+  shadow.addColorStop(0, 'rgba(0,0,0,0)');
+  shadow.addColorStop(0.55, 'rgba(0,0,0,0.22)');
+  shadow.addColorStop(0.88, 'rgba(2,4,12,0.88)');
+  shadow.addColorStop(1, 'rgba(1,2,8,0.96)');
+  ctx.fillStyle = shadow;
+  ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
+  ctx.restore();
+
+  if (hasRing) {
+    ctx.save();
+    ctx.strokeStyle = ringColor;
+    ctx.lineWidth = Math.max(4, radius * 0.18);
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, radius * 2.15, radius * 0.42, -0.22, 0, Math.PI);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function drawMoonStarfield(ctx: CanvasRenderingContext2D, w: number, h: number, count = 950) {
+  for (let i = 0; i < count; i++) {
+    const x = Math.random() * w;
+    const y = Math.random() * (h * 0.65);
+    const sz = Math.random() * 1.5;
+    ctx.fillStyle = Math.random() > 0.25 ? '#ffffff' : '#bae6fd';
+    ctx.fillRect(x, y, sz, sz);
+  }
+}
+
+// 15. IO (Jupiter's Volcanic Moon)
+function renderIoPanorama(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  const sky = ctx.createLinearGradient(0, 0, 0, h * 0.68);
+  sky.addColorStop(0, '#020207');
+  sky.addColorStop(0.8, '#0f0812');
+  sky.addColorStop(1, '#3b150c');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, w, h);
+  drawMoonStarfield(ctx, w, h, 850);
+
+  // Giant Jupiter looming hugely in Io's sky
+  drawSkyPlanetDisk(ctx, w * 0.36, h * 0.28, 128, [
+    '#9a5226', '#f2cf94', '#c26b32', '#fef3c7', '#b45309', '#e5b26b', '#7c2d12',
+  ]);
+
+  // Glowing volcanic sulfur plume on horizon
+  const plX = w * 0.72;
+  const plY = h * 0.56;
+  const plumeG = ctx.createRadialGradient(plX, plY, 8, plX, plY - 40, 140);
+  plumeG.addColorStop(0, 'rgba(255, 190, 60, 0.85)');
+  plumeG.addColorStop(0.4, 'rgba(234, 88, 12, 0.42)');
+  plumeG.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = plumeG;
+  ctx.beginPath();
+  ctx.arc(plX, plY - 30, 140, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Sulfur caldera mountain ridges
+  ctx.fillStyle = '#4a260a';
+  ctx.beginPath();
+  ctx.moveTo(0, h * 0.6);
+  for (let x = 0; x <= w; x += 28) {
+    const y = h * 0.6 + Math.sin(x * 0.01) * 20 + Math.cos(x * 0.03) * 10;
+    ctx.lineTo(x, y);
+  }
+  ctx.lineTo(w, h);
+  ctx.lineTo(0, h);
+  ctx.closePath();
+  ctx.fill();
+}
+
+// 16. EUROPA (Jupiter's Subsurface Ocean Ice Moon)
+function renderEuropaPanorama(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  ctx.fillStyle = '#01030a';
+  ctx.fillRect(0, 0, w, h);
+  drawMoonStarfield(ctx, w, h, 1000);
+
+  drawSkyPlanetDisk(ctx, w * 0.44, h * 0.27, 94, [
+    '#9a5226', '#f2cf94', '#c26b32', '#fef3c7', '#b45309', '#e5b26b', '#7c2d12',
+  ]);
+
+  // Jagged pressure-ridge ice horizon
+  ctx.fillStyle = '#8aa8c4';
+  ctx.beginPath();
+  ctx.moveTo(0, h * 0.60);
+  for (let x = 0; x <= w; x += 24) {
+    const y = h * 0.60 + Math.sin(x * 0.014) * 14 + Math.abs(Math.sin(x * 0.05)) * 8;
+    ctx.lineTo(x, y);
+  }
+  ctx.lineTo(w, h);
+  ctx.lineTo(0, h);
+  ctx.closePath();
+  ctx.fill();
+}
+
+// 17. GANYMEDE (Largest Moon, faint auroral band + Jupiter)
+function renderGanymedePanorama(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  const sky = ctx.createLinearGradient(0, 0, 0, h * 0.68);
+  sky.addColorStop(0, '#01030b');
+  sky.addColorStop(0.65, '#071024');
+  sky.addColorStop(1, '#12243f');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, w, h);
+  drawMoonStarfield(ctx, w, h, 950);
+
+  // Subtle green-cyan intrinsic magnetosphere aurora ribbon
+  const aur = ctx.createLinearGradient(0, h * 0.14, 0, h * 0.34);
+  aur.addColorStop(0, 'rgba(34, 211, 238, 0)');
+  aur.addColorStop(0.5, 'rgba(52, 211, 153, 0.18)');
+  aur.addColorStop(1, 'rgba(34, 211, 238, 0)');
+  ctx.fillStyle = aur;
+  ctx.fillRect(0, h * 0.14, w, h * 0.2);
+
+  drawSkyPlanetDisk(ctx, w * 0.56, h * 0.29, 64, [
+    '#9a5226', '#f2cf94', '#c26b32', '#fef3c7', '#b45309', '#e5b26b', '#7c2d12',
+  ]);
+
+  ctx.fillStyle = '#3f4754';
+  ctx.beginPath();
+  ctx.moveTo(0, h * 0.61);
+  for (let x = 0; x <= w; x += 30) {
+    const y = h * 0.61 + Math.sin(x * 0.011) * 16 + Math.cos(x * 0.033) * 8;
+    ctx.lineTo(x, y);
+  }
+  ctx.lineTo(w, h);
+  ctx.lineTo(0, h);
+  ctx.closePath();
+  ctx.fill();
+}
+
+// 18. TITAN (Saturn's Dense Orange Nitrogen-Methane Haze Moon)
+function renderTitanPanorama(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  const sky = ctx.createLinearGradient(0, 0, 0, h);
+  sky.addColorStop(0, '#3b1c08');
+  sky.addColorStop(0.28, '#854213');
+  sky.addColorStop(0.56, '#d97706');
+  sky.addColorStop(0.72, '#f59e0b');
+  sky.addColorStop(1, '#451a03');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, w, h);
+
+  // Diffuse backlit Saturn silhouette glowing faintly behind upper orange smog
+  const satGlow = ctx.createRadialGradient(w * 0.48, h * 0.28, 12, w * 0.48, h * 0.28, 130);
+  satGlow.addColorStop(0, 'rgba(254, 240, 138, 0.35)');
+  satGlow.addColorStop(0.5, 'rgba(245, 158, 11, 0.16)');
+  satGlow.addColorStop(1, 'rgba(217, 119, 6, 0)');
+  ctx.fillStyle = satGlow;
+  ctx.beginPath();
+  ctx.arc(w * 0.48, h * 0.28, 130, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Rolling organic tholin dune hills
+  ctx.fillStyle = '#5c2b0c';
+  ctx.beginPath();
+  ctx.moveTo(0, h * 0.60);
+  for (let x = 0; x <= w; x += 32) {
+    const y = h * 0.60 + Math.sin(x * 0.008) * 16 + Math.cos(x * 0.022) * 8;
+    ctx.lineTo(x, y);
+  }
+  ctx.lineTo(w, h);
+  ctx.lineTo(0, h);
+  ctx.closePath();
+  ctx.fill();
+}
+
+// 19. ENCELADUS (Saturn's Tiger-Stripe Cryo-Geyser Moon)
+function renderEnceladusPanorama(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  ctx.fillStyle = '#01030a';
+  ctx.fillRect(0, 0, w, h);
+  drawMoonStarfield(ctx, w, h, 1050);
+
+  // Huge Saturn with rings arching across the sky
+  drawSkyPlanetDisk(
+    ctx,
+    w * 0.42,
+    h * 0.27,
+    82,
+    ['#d9b86c', '#fef3c7', '#e5c16c', '#b48a3e', '#fef08a'],
+    true,
+    'rgba(248, 240, 210, 0.85)'
+  );
+
+  // Backlit sunlit ice geyser plumes venting at horizon
+  for (let i = 0; i < 3; i++) {
+    const gx = w * (0.66 + i * 0.08);
+    const gy = h * 0.58;
+    const gGlow = ctx.createRadialGradient(gx, gy - 50, 4, gx, gy - 50, 95);
+    gGlow.addColorStop(0, 'rgba(186, 230, 253, 0.55)');
+    gGlow.addColorStop(1, 'rgba(56, 189, 248, 0)');
+    ctx.fillStyle = gGlow;
+    ctx.beginPath();
+    ctx.ellipse(gx, gy - 45, 36, 95, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.fillStyle = '#b4d2ec';
+  ctx.beginPath();
+  ctx.moveTo(0, h * 0.60);
+  for (let x = 0; x <= w; x += 26) {
+    const y = h * 0.60 + Math.sin(x * 0.015) * 15;
+    ctx.lineTo(x, y);
+  }
+  ctx.lineTo(w, h);
+  ctx.lineTo(0, h);
+  ctx.closePath();
+  ctx.fill();
+}
+
+// 20. PHOBOS (Mars's Tiny Capture Moon — Huge Mars in Sky)
+function renderPhobosPanorama(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  ctx.fillStyle = '#010205';
+  ctx.fillRect(0, 0, w, h);
+  drawMoonStarfield(ctx, w, h, 1050);
+
+  // Gigantic Rust-Red Mars dominating half the sky
+  drawSkyPlanetDisk(ctx, w * 0.52, h * 0.28, 165, [
+    '#7c2d12', '#c2410c', '#9a3412', '#d97706', '#7c2d12', '#b45309',
+  ]);
+
+  ctx.fillStyle = '#292524';
+  ctx.beginPath();
+  ctx.moveTo(0, h * 0.59);
+  for (let x = 0; x <= w; x += 24) {
+    const y = h * 0.59 + Math.sin(x * 0.012) * 24 + Math.cos(x * 0.04) * 12;
+    ctx.lineTo(x, y);
+  }
+  ctx.lineTo(w, h);
+  ctx.lineTo(0, h);
+  ctx.closePath();
+  ctx.fill();
+}
+
+// 21. TRITON (Neptune's Retrograde Cryogenic Moon)
+function renderTritonPanorama(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  const sky = ctx.createLinearGradient(0, 0, 0, h * 0.68);
+  sky.addColorStop(0, '#01030a');
+  sky.addColorStop(0.75, '#070f26');
+  sky.addColorStop(1, '#1e2949');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, w, h);
+  drawMoonStarfield(ctx, w, h, 1100);
+
+  // Vivid Azure Neptune disk in the Kuiper sky
+  drawSkyPlanetDisk(ctx, w * 0.45, h * 0.28, 86, [
+    '#1d4ed8', '#2563eb', '#3b82f6', '#1e40af', '#60a5fa', '#1e3a8a',
+  ]);
+
+  ctx.fillStyle = '#6f6574';
+  ctx.beginPath();
+  ctx.moveTo(0, h * 0.61);
+  for (let x = 0; x <= w; x += 28) {
+    const y = h * 0.61 + Math.sin(x * 0.014) * 16 + Math.cos(x * 0.036) * 8;
+    ctx.lineTo(x, y);
+  }
+  ctx.lineTo(w, h);
+  ctx.lineTo(0, h);
+  ctx.closePath();
+  ctx.fill();
+}
+
+

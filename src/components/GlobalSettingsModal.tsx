@@ -4,17 +4,15 @@ import {
   Sun, 
   Moon, 
   Laptop, 
-  Globe, 
   Eye, 
   Type, 
   Sliders, 
   Volume2, 
   VolumeX, 
   Check, 
-  Sparkles 
+  Camera
 } from 'lucide-react';
 import { useSettings, ThemeMode, TextSize } from '../context/SettingsContext';
-import { Language } from '../utils/i18n';
 import { soundEngine } from '../utils/audio';
 
 interface GlobalSettingsModalProps {
@@ -34,8 +32,8 @@ export const GlobalSettingsModal: React.FC<GlobalSettingsModalProps> = ({
     theme,
     setTheme,
     effectiveTheme,
-    language,
-    setLanguage,
+    astrophotographyMode,
+    setAstrophotographyMode,
     highContrast,
     setHighContrast,
     textSize,
@@ -50,11 +48,6 @@ export const GlobalSettingsModal: React.FC<GlobalSettingsModalProps> = ({
   const handleSelectTheme = (mode: ThemeMode) => {
     soundEngine.playClickSound();
     setTheme(mode);
-  };
-
-  const handleSelectLanguage = (lang: Language) => {
-    soundEngine.playClickSound();
-    setLanguage(lang);
   };
 
   const isLight = effectiveTheme === 'light';
@@ -199,71 +192,7 @@ export const GlobalSettingsModal: React.FC<GlobalSettingsModalProps> = ({
             </div>
           </div>
 
-          {/* 2. SECTION LANGUE / LANGUAGE */}
-          <div className="pt-4 border-t border-slate-200 dark:border-slate-800/80">
-            <div className="flex items-center justify-between mb-2">
-              <span className={`text-xs font-bold uppercase tracking-wider font-orbitron flex items-center gap-1.5 ${
-                isLight ? 'text-indigo-700' : 'text-indigo-300'
-              }`}>
-                <Globe className="w-4 h-4" />
-                <span>{t('languageSection')}</span>
-              </span>
-              <span className={`text-[11px] font-mono uppercase ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-                {language.toUpperCase()}
-              </span>
-            </div>
-            <p className={`text-xs mb-3 ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
-              {t('languageDesc')}
-            </p>
-
-            <div className="grid grid-cols-2 gap-3">
-              {/* Français */}
-              <button
-                type="button"
-                onClick={() => handleSelectLanguage('fr')}
-                className={`flex items-center justify-between px-4 py-3 rounded-2xl border-2 transition-all cursor-pointer ${
-                  language === 'fr'
-                    ? 'bg-indigo-950/70 border-indigo-400 text-white shadow-lg glow-blue'
-                    : isLight
-                      ? 'bg-slate-100/80 border-slate-200 text-slate-700 hover:border-slate-300'
-                      : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:border-slate-700 hover:text-slate-200'
-                }`}
-              >
-                <div className="flex items-center gap-2.5">
-                  <span className="text-xl">🇫🇷</span>
-                  <div className="text-left">
-                    <div className="font-orbitron text-xs font-bold">Français</div>
-                    <div className="text-[10px] text-slate-400">Langue par défaut</div>
-                  </div>
-                </div>
-                {language === 'fr' && <Check className="w-4 h-4 text-indigo-400 stroke-[3]" />}
-              </button>
-
-              {/* English */}
-              <button
-                type="button"
-                onClick={() => handleSelectLanguage('en')}
-                className={`flex items-center justify-between px-4 py-3 rounded-2xl border-2 transition-all cursor-pointer ${
-                  language === 'en'
-                    ? 'bg-indigo-950/70 border-indigo-400 text-white shadow-lg glow-blue'
-                    : isLight
-                      ? 'bg-slate-100/80 border-slate-200 text-slate-700 hover:border-slate-300'
-                      : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:border-slate-700 hover:text-slate-200'
-                }`}
-              >
-                <div className="flex items-center gap-2.5">
-                  <span className="text-xl">🇬🇧</span>
-                  <div className="text-left">
-                    <div className="font-orbitron text-xs font-bold">English</div>
-                    <div className="text-[10px] text-slate-400">Full translation</div>
-                  </div>
-                </div>
-                {language === 'en' && <Check className="w-4 h-4 text-indigo-400 stroke-[3]" />}
-              </button>
-            </div>
-          </div>
-
-          {/* 3. SECTION LISIBILITÉ & ACCESSIBILITÉ */}
+          {/* 2. SECTION LISIBILITÉ & ACCESSIBILITÉ */}
           <div className="pt-4 border-t border-slate-200 dark:border-slate-800/80">
             <span className={`text-xs font-bold uppercase tracking-wider font-orbitron flex items-center gap-1.5 mb-3 ${
               isLight ? 'text-cyan-700' : 'text-cyan-300'
@@ -294,6 +223,40 @@ export const GlobalSettingsModal: React.FC<GlobalSettingsModalProps> = ({
                   }`}
                 >
                   <div className="w-4 h-4 rounded-full bg-white shadow-md transform transition-transform" />
+                </button>
+              </div>
+
+              {/* Mode Astrophotographie (Capture Céleste Pure) */}
+              <div className={`flex items-center justify-between p-3.5 rounded-2xl border ${
+                astrophotographyMode
+                  ? 'bg-cyan-950/40 border-cyan-500/60 shadow-md glow-cyan'
+                  : isLight 
+                    ? 'bg-slate-50 border-slate-200' 
+                    : 'bg-slate-900/70 border-slate-800'
+              }`}>
+                <div>
+                  <div className="font-semibold text-xs font-orbitron flex items-center gap-1.5 text-cyan-400">
+                    <Camera className="w-3.5 h-3.5" />
+                    <span>Mode Astrophotographie (Capture Pure)</span>
+                    {astrophotographyMode && <span className="text-[10px] px-1.5 py-0.2 rounded bg-cyan-500/20 text-cyan-300">ACTIF</span>}
+                  </div>
+                  <div className={`text-[11px] mt-0.5 ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
+                    Optimise l'affichage pour la capture d'écran en masquant temporairement tous les éléments d'interface UI (menus, boutons, textes) pour ne laisser que le rendu visuel pur.
+                  </div>
+                  <div className="text-[10px] text-cyan-400/80 font-mono mt-1">
+                    Raccourci clavier : touche [H] ou [Échap] pour réafficher
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playWarpSound();
+                    setAstrophotographyMode(true);
+                    onClose();
+                  }}
+                  className="px-3.5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-orbitron font-bold uppercase tracking-wider transition-all cursor-pointer shadow-md glow-cyan shrink-0 ml-3"
+                >
+                  Activer
                 </button>
               </div>
 

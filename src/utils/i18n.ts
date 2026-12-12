@@ -698,12 +698,12 @@ export const TRANSLATIONS: Translations = {
     en: "Data Protection & Ethics"
   },
   privacySec1Title: {
-    fr: "1. Respect de la Vie Privée & Données Personnelles",
-    en: "1. Privacy & Personal Data Protection"
+    fr: "1. Comptes Utilisateurs, Connexion & Confidentialité",
+    en: "1. User Accounts, Authentication & Privacy"
   },
   privacySec1Body: {
-    fr: "L'application web Astro-Ma : L'Observatoire Universelle est conçue dans le respect absolu de la vie privée de ses utilisateurs. Aucune information personnelle nominative, aucun cookie publicitaire et aucun traceur commercial tiers n'est collecté, stocké ou vendu. Les échanges avec SolarX AI sont traités de manière éphémère dans le strict cadre de votre session d'observation scientifique.",
-    en: "The Astro-Ma: The Universal Observatory web application is built with complete respect for user privacy. No personal identifying information, advertising cookies, or third-party commercial trackers are collected, stored, or sold. Conversations with SolarX AI are processed ephemerally within the strict scope of your scientific observation session."
+    fr: "Astro-Ma vous permet de créer un compte ou de vous connecter par adresse e-mail (mot de passe haché par scrypt avec sel unique), par numéro de téléphone (vérification par code unique temporaire), ou via votre compte Google ou Microsoft (protocole OAuth 2.0). Seules les informations strictement nécessaires à votre identification et à la sauvegarde de vos données d'observation (nom d'affichage, e-mail ou numéro de téléphone, notes du journal de bord, favoris de recherche et préférences d'interface) sont enregistrées. Aucun traceur publicitaire n'est utilisé et aucune donnée n'est vendue ou partagée à des fins commerciales.",
+    en: "Astro-Ma lets you register or sign in via email (scrypt-hashed password with unique salt), phone number (one-time verification code), or Google / Microsoft accounts (OAuth 2.0). Only information strictly necessary for authentication and saving your observation data (display name, email or phone, logbook notes, research bookmarks, and interface preferences) is stored. No advertising trackers are used and no personal data is sold or shared commercially."
   },
   privacySec2Title: {
     fr: "2. Mention Spéciale : Agence Spatiale Canadienne (ASC / CSA)",
@@ -718,12 +718,12 @@ export const TRANSLATIONS: Translations = {
     en: "Official CSA / ASC Website"
   },
   privacySec3Title: {
-    fr: "3. Technologies Graphiques & Audio",
-    en: "3. Graphics & Audio Technologies"
+    fr: "3. Stockage Sécurisé, Droits d'Exportation & Suppression",
+    en: "3. Secure Storage, Export & Deletion Rights"
   },
   privacySec3Body: {
-    fr: "Les représentations 3D et ambiances sonores de cet observatoire reposent sur les standards modernes du Web (Three.js WebGL et Web Audio API). Toutes les textures et générateurs audio sont synthétisés localement en temps réel dans votre navigateur afin de garantir une expérience fluide, sans temps de chargement externe et sans risque de rupture de dépendance.",
-    en: "The 3D visualizations and soundscapes of this observatory rely on modern web standards (Three.js WebGL and Web Audio API). All procedural textures and audio synthesis run locally in real time in your browser, guaranteeing a smooth experience without external load times or broken external dependencies."
+    fr: "Vos sessions sont protégées par des jetons signés (HMAC-SHA256) et des cookies sécurisés (HttpOnly). Les échanges avec l'assistant SolarX AI restent éphémères, et les rendus 3D WebGL ainsi que l'audio fonctionnent localement dans votre navigateur. Conformément aux bonnes pratiques de protection des données, vous pouvez exporter vos notes de journal à tout moment (JSON/TXT) et supprimer définitivement votre compte ainsi que toutes les données associées depuis la fenêtre Mon Compte.",
+    en: "Sessions are protected with signed HMAC-SHA256 tokens and HttpOnly cookies. SolarX AI conversations remain ephemeral, and WebGL 3D/audio engines run locally in your browser. You may export your logbook entries at any time (JSON/TXT) and permanently delete your account and all saved data directly from your Account menu."
   },
   privacyCloseBtn: {
     fr: "Fermer et Retourner à l'Observatoire",
@@ -956,20 +956,20 @@ export const TRANSLATIONS: Translations = {
     en: "Training & ISS Life"
   },
   astroTabCanadians: {
-    fr: "Astronautes Canadiens (ASC)",
-    en: "Canadian Astronauts (CSA)"
+    fr: "Astronautes & Équipes au Sol",
+    en: "Astronauts & Ground Teams"
   },
   astroHeroTitle: {
     fr: "L'Aventure Humaine la Plus Exigeante de l'Histoire",
     en: "History's Most Demanding Human Adventure"
   },
   astroPioneersTitle: {
-    fr: "Pionniers et Équipages de l'Agence Spatiale Canadienne",
-    en: "Pioneers and Crews of the Canadian Space Agency"
+    fr: "Astronautes & Équipes au Sol de Mission Control",
+    en: "Astronauts & Ground Mission Control Teams"
   },
   astroPioneersDesc: {
-    fr: "Le Canada a envoyé 9 astronautes dans l'espace pour 17 missions spatiales historiques.",
-    en: "Canada has launched 9 astronauts into space across 17 historic space missions."
+    fr: "Découvrez les astronautes historiques et les ingénieurs, mathématiciennes et directeurs de vol sur Terre qui rendent chaque mission possible.",
+    en: "Explore iconic astronauts alongside the Earth-based mathematicians, software engineers, and flight directors who make spaceflight possible."
   },
   astroFlightTimeLabel: {
     fr: "Temps dans l'espace :",
@@ -1140,6 +1140,52 @@ export const TRANSLATIONS: Translations = {
   solarxNetworkError: {
     fr: "Nos télescopes subissent une légère perturbation magnétique. N'hésitez pas à reposer votre question ou à explorer directement les fiches d'information !",
     en: "Our telescope array is experiencing a slight magnetic disturbance. Please retry your question or explore the planetary dossiers directly!"
+  },
+
+  // Voice Synthesis / Synthèse Vocale
+  voiceNarration: {
+    fr: "Synthèse vocale d'observation",
+    en: "Observation Voice Narration"
+  },
+  playNarration: {
+    fr: "Écouter la fiche",
+    en: "Listen to dossier"
+  },
+  pauseNarration: {
+    fr: "Mettre en pause",
+    en: "Pause narration"
+  },
+  resumeNarration: {
+    fr: "Reprendre",
+    en: "Resume"
+  },
+  stopNarration: {
+    fr: "Arrêter",
+    en: "Stop"
+  },
+  voiceSpeaking: {
+    fr: "Lecture vocale en cours...",
+    en: "Narrating aloud..."
+  },
+  voicePaused: {
+    fr: "Lecture en pause",
+    en: "Narration paused"
+  },
+  readLogAloud: {
+    fr: "Écouter l'entrée",
+    en: "Listen to entry"
+  },
+  readLogAloudShort: {
+    fr: "Écouter",
+    en: "Listen"
+  },
+  voiceSpeed: {
+    fr: "Vitesse vocale",
+    en: "Voice speed"
+  },
+  voiceObservationGuide: {
+    fr: "Assistance audio hands-free pour observation nocturne",
+    en: "Hands-free audio assistance for night observation"
   },
 };
 

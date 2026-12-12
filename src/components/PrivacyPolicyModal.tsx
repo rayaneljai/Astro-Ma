@@ -74,6 +74,18 @@ export const PrivacyPolicyModal: React.FC<PrivacyPolicyModalProps> = ({ onBack }
           <p className="leading-relaxed">
             {t('privacySec1Body')}
           </p>
+          <div className={`mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs ${
+            isLight ? 'text-slate-700' : 'text-slate-300'
+          }`}>
+            <div className={`p-3 rounded-xl border ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-slate-950/60 border-slate-800'}`}>
+              <div className="font-orbitron font-bold text-cyan-400 mb-1">Méthodes de connexion</div>
+              <div>E-mail & mot de passe, numéro de téléphone (OTP), compte Google ou compte Microsoft.</div>
+            </div>
+            <div className={`p-3 rounded-xl border ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-slate-950/60 border-slate-800'}`}>
+              <div className="font-orbitron font-bold text-emerald-400 mb-1">Données sauvegardées</div>
+              <div>Notes du Journal de bord, dossiers sauvegardés en Recherches Spatiales et préférences.</div>
+            </div>
+          </div>
         </div>
 
         <div>

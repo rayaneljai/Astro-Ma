@@ -132,62 +132,353 @@ export function createVenusTexture(): THREE.CanvasTexture {
   }, 512, 256);
 }
 
-// 4. EARTH TEXTURE
-export function createEarthTexture(): THREE.CanvasTexture {
-  return createProceduralTexture((ctx, w, h) => {
-    // Deep Ocean blue
-    ctx.fillStyle = '#10376d';
-    ctx.fillRect(0, 0, w, h);
-
-    // Continental landmasses
-    ctx.fillStyle = '#2d6b38';
-
-    // Africa & Eurasia shape approximation
-    ctx.beginPath();
-    ctx.ellipse(w * 0.55, h * 0.45, w * 0.18, h * 0.22, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Americas approximation
-    ctx.beginPath();
-    ctx.ellipse(w * 0.25, h * 0.35, w * 0.08, h * 0.18, -0.3, 0, Math.PI * 2);
-    ctx.ellipse(w * 0.30, h * 0.65, w * 0.07, h * 0.16, 0.2, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Australia
-    ctx.beginPath();
-    ctx.ellipse(w * 0.82, h * 0.72, w * 0.06, h * 0.08, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Deserts (Sahara, Australia, Gobi)
-    ctx.fillStyle = '#bd9e54';
-    ctx.beginPath();
-    ctx.ellipse(w * 0.52, h * 0.42, w * 0.09, h * 0.06, 0, 0, Math.PI * 2);
-    ctx.ellipse(w * 0.65, h * 0.38, w * 0.07, h * 0.05, 0, 0, Math.PI * 2);
-    ctx.ellipse(w * 0.82, h * 0.72, w * 0.04, h * 0.05, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Polar ice caps
-    ctx.fillStyle = '#f8fafc';
-    ctx.fillRect(0, 0, w, h * 0.08); // North pole
-    ctx.fillRect(0, h * 0.90, w, h * 0.10); // Antarctica
-  }, 1024, 512);
+// Deterministic 2D hash & FBM noise for high-detail Earth synthesis
+function earthHash2(ix: number, iy: number, periodX: number): number {
+  const wx = ((ix % periodX) + periodX) % periodX;
+  const n = Math.sin(wx * 127.1 + iy * 311.7) * 43758.5453123;
+  return n - Math.floor(n);
 }
 
-// Earth Clouds Texture (translucent overlay)
+function earthNoise2(x: number, y: number, periodX: number): number {
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const fx = x - ix;
+  const fy = y - iy;
+  const ux = fx * fx * (3 - 2 * fx);
+  const uy = fy * fy * (3 - 2 * fy);
+  const a = earthHash2(ix, iy, periodX);
+  const b = earthHash2(ix + 1, iy, periodX);
+  const c = earthHash2(ix, iy + 1, periodX);
+  const d = earthHash2(ix + 1, iy + 1, periodX);
+  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+}
+
+function earthFbm(u: number, v: number, octaves = 4): number {
+  let sum = 0;
+  let amp = 0.5;
+  let freq = 6;
+  for (let o = 0; o < octaves; o++) {
+    sum += amp * earthNoise2(u * freq, v * freq * 0.5, freq);
+    freq *= 2;
+    amp *= 0.5;
+  }
+  return sum;
+}
+
+type EarthBlobs = Array<{ lon: number; lat: number; rx: number; ry: number; weight?: number }>;
+
+const CONTINENT_BLOBS: EarthBlobs = [
+  // North America
+  { lon: -108, lat: 54, rx: 28, ry: 14, weight: 1.05 },
+  { lon: -96, lat: 41, rx: 22, ry: 12, weight: 1.0 },
+  { lon: -120, lat: 46, rx: 12, ry: 12, weight: 0.95 },
+  { lon: -146, lat: 63, rx: 16, ry: 6, weight: 0.9 },
+  { lon: -102, lat: 24, rx: 9, ry: 9, weight: 0.9 },
+  { lon: -84, lat: 14, rx: 7, ry: 6, weight: 0.8 },
+  // Greenland
+  { lon: -42, lat: 73, rx: 18, ry: 8, weight: 1.05 },
+  // South America
+  { lon: -62, lat: -8, rx: 16, ry: 13, weight: 1.08 },
+  { lon: -50, lat: -15, rx: 14, ry: 11, weight: 1.0 },
+  { lon: -67, lat: -33, rx: 7, ry: 16, weight: 0.96 },
+  // Europe
+  { lon: 14, lat: 51, rx: 22, ry: 9, weight: 0.98 },
+  { lon: 18, lat: 64, rx: 15, ry: 7, weight: 0.94 },
+  { lon: -4, lat: 40, rx: 6, ry: 5, weight: 0.88 },
+  { lon: -2, lat: 54, rx: 4, ry: 4, weight: 0.82 },
+  // Africa
+  { lon: 10, lat: 21, rx: 24, ry: 14, weight: 1.1 },
+  { lon: 25, lat: 5, rx: 15, ry: 14, weight: 1.06 },
+  { lon: 25, lat: -19, rx: 10, ry: 14, weight: 1.02 },
+  { lon: 47, lat: -19, rx: 3.5, ry: 6, weight: 0.88 },
+  // Arabia & Middle East
+  { lon: 46, lat: 24, rx: 11, ry: 9, weight: 1.0 },
+  // Eurasia & Asia
+  { lon: 62, lat: 58, rx: 38, ry: 14, weight: 1.08 },
+  { lon: 108, lat: 58, rx: 34, ry: 13, weight: 1.05 },
+  { lon: 96, lat: 36, rx: 28, ry: 14, weight: 1.12 },
+  { lon: 78, lat: 21, rx: 9, ry: 10, weight: 1.02 },
+  { lon: 103, lat: 17, rx: 7, ry: 9, weight: 0.92 },
+  { lon: 139, lat: 37, rx: 4.5, ry: 7, weight: 0.85 },
+  { lon: 114, lat: -1, rx: 14, ry: 5, weight: 0.82 },
+  // Australia & New Zealand
+  { lon: 134, lat: -24, rx: 18, ry: 11, weight: 1.04 },
+  { lon: 172, lat: -42, rx: 3.5, ry: 5, weight: 0.82 },
+];
+
+const CITY_CORRIDORS: Array<{ lon: number; lat: number; r: number; density: number }> = [
+  { lon: -77, lat: 39, r: 12, density: 1.0 },   // US East Coast
+  { lon: -88, lat: 41, r: 10, density: 0.85 },  // Great Lakes
+  { lon: -119, lat: 35, r: 7, density: 0.85 },  // California
+  { lon: -99, lat: 19, r: 6, density: 0.75 },   // Mexico City
+  { lon: -46, lat: -22, r: 7, density: 0.8 },   // Sao Paulo / Rio
+  { lon: -58, lat: -34, r: 5, density: 0.7 },   // Buenos Aires
+  { lon: 4, lat: 49, r: 14, density: 1.0 },     // Western Europe
+  { lon: 14, lat: 44, r: 10, density: 0.85 },   // Italy / Central Europe
+  { lon: 36, lat: 54, r: 11, density: 0.75 },   // Moscow / Eastern Europe
+  { lon: 31, lat: 28, r: 6, density: 0.9 },     // Nile Delta / Cairo
+  { lon: 4, lat: 7, r: 7, density: 0.65 },      // West Africa Coast
+  { lon: 50, lat: 26, r: 9, density: 0.75 },    // Persian Gulf
+  { lon: 77, lat: 24, r: 14, density: 0.95 },   // India
+  { lon: 115, lat: 32, r: 16, density: 1.0 },   // Eastern China
+  { lon: 138, lat: 36, r: 6, density: 1.0 },    // Japan / Korea
+  { lon: 107, lat: -6, r: 6, density: 0.8 },    // Java / SE Asia
+  { lon: 150, lat: -33, r: 5, density: 0.75 },  // SE Australia
+];
+
+interface CachedEarthField {
+  w: number;
+  h: number;
+  elevation: Float32Array;
+  moisture: Float32Array;
+  cityGlow: Float32Array;
+}
+
+let cachedEarthField: CachedEarthField | null = null;
+
+function getEarthElevationField(w = 1024, h = 512): CachedEarthField {
+  if (cachedEarthField && cachedEarthField.w === w && cachedEarthField.h === h) {
+    return cachedEarthField;
+  }
+  const elevation = new Float32Array(w * h);
+  const moisture = new Float32Array(w * h);
+  const cityGlow = new Float32Array(w * h);
+
+  for (let py = 0; py < h; py++) {
+    const v = py / h;
+    const lat = 90 - v * 180;
+    for (let px = 0; px < w; px++) {
+      const u = px / w;
+      const lon = u * 360 - 180;
+      const idx = py * w + px;
+
+      let mask = 0;
+      for (let b = 0; b < CONTINENT_BLOBS.length; b++) {
+        const blob = CONTINENT_BLOBS[b];
+        const dl = (lon - blob.lon) / blob.rx;
+        const da = (lat - blob.lat) / blob.ry;
+        const d2 = dl * dl + da * da;
+        if (d2 < 2.1) {
+          const val = Math.exp(-d2 * 1.45) * (blob.weight ?? 1);
+          if (val > mask) mask = val;
+        }
+      }
+
+      // Antarctica irregular shelf
+      if (lat < -65) {
+        const antWave = 3.5 * Math.sin((lon * Math.PI) / 60) + 2.5 * Math.cos((lon * Math.PI) / 36);
+        if (lat < -70 + antWave) {
+          mask = Math.max(mask, 1.05);
+        }
+      }
+
+      const f1 = earthFbm(u, v, 5);
+      const ridge = 1 - Math.abs(earthFbm(u + 0.37, v + 0.19, 3) * 2 - 1);
+      const elev = mask * 0.85 + (f1 - 0.48) * 0.65 + (mask > 0.35 ? ridge * 0.22 : 0);
+      elevation[idx] = elev;
+
+      // Moisture / temperature proxy for deserts vs forests
+      const mNoise = earthFbm(u + 0.71, v + 0.43, 3);
+      moisture[idx] = mNoise;
+
+      // Night lights intensity on populated landmasses
+      if (elev > 0.43 && Math.abs(lat) < 62) {
+        let city = 0;
+        for (let c = 0; c < CITY_CORRIDORS.length; c++) {
+          const cc = CITY_CORRIDORS[c];
+          const dl = (lon - cc.lon) / cc.r;
+          const da = (lat - cc.lat) / (cc.r * 0.65);
+          const d2 = dl * dl + da * da;
+          if (d2 < 1.8) {
+            city = Math.max(city, Math.exp(-d2 * 1.6) * cc.density);
+          }
+        }
+        const sparkle = earthNoise2(u * 140, v * 70, 140);
+        const cluster = earthNoise2(u * 48, v * 24, 48);
+        if (city > 0.12 && sparkle > 0.56 && cluster > 0.42) {
+          cityGlow[idx] = Math.min(1, city * (sparkle - 0.45) * 2.2);
+        }
+      }
+    }
+  }
+
+  cachedEarthField = { w, h, elevation, moisture, cityGlow };
+  return cachedEarthField;
+}
+
+// 4. EARTH TEXTURE (Photoreal continents, bathymetry shelves, mountain chains, deserts & polar caps)
+export function createEarthTexture(): THREE.CanvasTexture {
+  return createProceduralTexture((ctx, w, h) => {
+    const { elevation, moisture } = getEarthElevationField(w, h);
+    const img = ctx.createImageData(w, h);
+    const data = img.data;
+
+    for (let py = 0; py < h; py++) {
+      const v = py / h;
+      const lat = 90 - v * 180;
+      const absLat = Math.abs(lat);
+
+      for (let px = 0; px < w; px++) {
+        const idx = py * w + px;
+        const p4 = idx * 4;
+        const elev = elevation[idx];
+        const moist = moisture[idx];
+        const iceNoise = earthNoise2((px / w) * 32, (py / h) * 16, 32) * 5;
+
+        let r = 10;
+        let g = 45;
+        let b = 95;
+
+        if (lat < -68 + iceNoise || (lat > 76 + iceNoise && elev > 0.36) || (absLat > 83 + iceNoise * 0.5)) {
+          // Polar ice sheets & Arctic sea ice
+          const shade = 228 + Math.round(moist * 27);
+          r = shade;
+          g = Math.min(255, shade + 4);
+          b = 255;
+        } else if (elev < 0.42) {
+          // Ocean bathymetry (deep abyssal to turquoise continental shelf)
+          const depthT = Math.max(0, Math.min(1, elev / 0.42));
+          const shelfBoost = depthT > 0.82 ? (depthT - 0.82) / 0.18 : 0;
+          r = Math.round(6 + depthT * 14 + shelfBoost * 18);
+          g = Math.round(24 + depthT * 46 + shelfBoost * 58);
+          b = Math.round(64 + depthT * 72 + shelfBoost * 36);
+        } else {
+          // Continental land biomes
+          const height = Math.min(1, (elev - 0.42) / 0.65);
+          const subtropicalAridity = Math.exp(-Math.pow((absLat - 24) / 13, 2));
+          const isArid = moist < 0.48 + subtropicalAridity * 0.18 && absLat < 46;
+
+          if (height > 0.72 || (height > 0.58 && absLat > 42)) {
+            // Alpine peaks & snow ridges
+            const snow = Math.min(1, (height - 0.58) * 2.5);
+            r = Math.round(125 + snow * 115);
+            g = Math.round(115 + snow * 125);
+            b = Math.round(105 + snow * 142);
+          } else if (isArid) {
+            // Deserts (Sahara, Arabia, Outback, Southwest US)
+            const dune = moist * 35;
+            r = Math.round(176 + dune);
+            g = Math.round(145 + dune * 0.75);
+            b = Math.round(92 + dune * 0.4);
+          } else if (absLat > 55) {
+            // Boreal taiga & tundra
+            r = Math.round(58 + height * 45);
+            g = Math.round(86 + height * 32);
+            b = Math.round(52 + height * 25);
+          } else {
+            // Tropical rainforests & temperate greens
+            const lush = Math.max(0, 1 - absLat / 52) * 0.5 + moist * 0.5;
+            r = Math.round(34 + (1 - lush) * 58 + height * 30);
+            g = Math.round(84 + lush * 34 + height * 16);
+            b = Math.round(38 + (1 - lush) * 24 + height * 12);
+          }
+        }
+
+        data[p4] = Math.max(0, Math.min(255, r));
+        data[p4 + 1] = Math.max(0, Math.min(255, g));
+        data[p4 + 2] = Math.max(0, Math.min(255, b));
+        data[p4 + 3] = 255;
+      }
+    }
+
+    ctx.putImageData(img, 0, 0);
+  }, 1024, 512, true);
+}
+
+// 4b. EARTH ELEVATION BUMP MAP
+export function createEarthBumpTexture(): THREE.CanvasTexture {
+  return createProceduralTexture((ctx, w, h) => {
+    const { elevation } = getEarthElevationField(w, h);
+    const img = ctx.createImageData(w, h);
+    const data = img.data;
+    for (let i = 0; i < w * h; i++) {
+      const e = elevation[i];
+      const val = e < 0.42 ? 28 : Math.min(255, Math.round(70 + ((e - 0.42) / 0.65) * 185));
+      const p4 = i * 4;
+      data[p4] = val;
+      data[p4 + 1] = val;
+      data[p4 + 2] = val;
+      data[p4 + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+  }, 1024, 512, false);
+}
+
+// 4c. EARTH ROUGHNESS MAP (Water glossy specular glint vs matte continents)
+export function createEarthRoughnessTexture(): THREE.CanvasTexture {
+  return createProceduralTexture((ctx, w, h) => {
+    const { elevation } = getEarthElevationField(w, h);
+    const img = ctx.createImageData(w, h);
+    const data = img.data;
+    for (let py = 0; py < h; py++) {
+      const lat = 90 - (py / h) * 180;
+      for (let px = 0; px < w; px++) {
+        const idx = py * w + px;
+        const p4 = idx * 4;
+        const isPolarIce = Math.abs(lat) > 74;
+        const val = isPolarIce ? 185 : elevation[idx] < 0.42 ? 62 : 218;
+        data[p4] = val;
+        data[p4 + 1] = val;
+        data[p4 + 2] = val;
+        data[p4 + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+  }, 1024, 512, false);
+}
+
+// 4d. EARTH NIGHT CITY LIGHTS TEXTURE
+export function createEarthNightLightsTexture(): THREE.CanvasTexture {
+  return createProceduralTexture((ctx, w, h) => {
+    const { cityGlow } = getEarthElevationField(w, h);
+    const img = ctx.createImageData(w, h);
+    const data = img.data;
+    for (let i = 0; i < w * h; i++) {
+      const g = cityGlow[i];
+      const p4 = i * 4;
+      if (g > 0.02) {
+        data[p4] = Math.min(255, Math.round(255 * g));
+        data[p4 + 1] = Math.min(255, Math.round(195 * g));
+        data[p4 + 2] = Math.min(255, Math.round(95 * g));
+        data[p4 + 3] = Math.min(255, Math.round(255 * Math.min(1, g * 1.2)));
+      } else {
+        data[p4] = 0;
+        data[p4 + 1] = 0;
+        data[p4 + 2] = 0;
+        data[p4 + 3] = 0;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+  }, 1024, 512, true);
+}
+
+// Earth Clouds Texture (FBM cyclonic weather systems & trade-wind cloud belts)
 export function createEarthCloudTexture(): THREE.CanvasTexture {
   return createProceduralTexture((ctx, w, h) => {
-    ctx.clearRect(0, 0, w, h);
+    const img = ctx.createImageData(w, h);
+    const data = img.data;
+    for (let py = 0; py < h; py++) {
+      const v = py / h;
+      const lat = Math.abs(90 - v * 180);
+      // Higher cloud cover along ITCZ (~5°) and mid-latitude storm tracks (~45-60°)
+      const stormTrack =
+        0.12 * Math.exp(-Math.pow((lat - 4) / 10, 2)) +
+        0.15 * Math.exp(-Math.pow((lat - 50) / 14, 2));
 
-    for (let i = 0; i < 400; i++) {
-      const x = Math.random() * w;
-      const y = h * 0.12 + Math.random() * (h * 0.76);
-      const rx = 15 + Math.random() * 60;
-      const ry = 6 + Math.random() * 20;
-      ctx.fillStyle = `rgba(255, 255, 255, ${0.12 + Math.random() * 0.25})`;
-      ctx.beginPath();
-      ctx.ellipse(x, y, rx, ry, (Math.random() - 0.5) * 0.5, 0, Math.PI * 2);
-      ctx.fill();
+      for (let px = 0; px < w; px++) {
+        const u = px / w;
+        const swirl = earthFbm(u + 0.13, v * 1.35 + 0.07, 4);
+        const detail = earthFbm(u * 2.1 + swirl * 0.25, v * 2.1, 4);
+        const density = detail + stormTrack - 0.51;
+        const alpha = density > 0 ? Math.min(255, Math.round(Math.pow(density * 2.4, 1.35) * 255)) : 0;
+        const p4 = (py * w + px) * 4;
+        data[p4] = 250;
+        data[p4 + 1] = 252;
+        data[p4 + 2] = 255;
+        data[p4 + 3] = alpha;
+      }
     }
+    ctx.putImageData(img, 0, 0);
   }, 1024, 512, false);
 }
 

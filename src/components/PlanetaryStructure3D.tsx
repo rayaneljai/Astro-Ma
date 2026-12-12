@@ -1,22 +1,22 @@
 import React, { useState, useEffect, useRef } from 'react';
 import * as THREE from 'three';
-import { 
-  ArrowLeft, 
-  Layers, 
-  RotateCw, 
-  Eye, 
-  Maximize2, 
-  Sparkles, 
-  Thermometer, 
-  Compass, 
-  Activity, 
-  Disc,
-  Info,
+import {
+  ArrowLeft,
+  Layers,
+  RotateCw,
+  Thermometer,
+  Activity,
   ChevronRight,
-  SplitSquareVertical
+  SplitSquareVertical,
 } from 'lucide-react';
 import { soundEngine } from '../utils/audio';
 import { useSettings } from '../context/SettingsContext';
+import {
+  createEarthTexture,
+  createEarthBumpTexture,
+  createEarthRoughnessTexture,
+  createEarthCloudTexture,
+} from '../utils/threeTextures';
 
 export type CelestialBodyId = 
   | 'mercury' 
@@ -208,7 +208,7 @@ export const STRUCTURE_CATALOG: Record<CelestialBodyId, CelestialBodyStructure> 
     centerTemp: '~6 000 °C (équivalent surface Soleil)',
     centerPressure: '3.6 millions d\'atmosphères (364 GPa)',
     magneticField: 'Puissant dipôle magnétique généré par effet dynamo',
-    keyFeature: 'Seule planète connue avec tectonique des plaques et eau liquide permanente.',
+    keyFeature: 'Structure en 4 couches distinctes : croûte tectonique, manteau convectif chaud, noyau externe liquide et graine cristalline.',
     accentColor: 'text-cyan-400',
     accentBorder: 'border-cyan-400/60',
     glowColor: 'rgba(6, 182, 212, 0.4)',
@@ -221,10 +221,10 @@ export const STRUCTURE_CATALOG: Record<CelestialBodyId, CelestialBodyStructure> 
         thicknessKm: 1221,
         temperature: '5 500 - 6 000 °C',
         composition: 'Cristaux de fer et nickel métalliques purs',
-        description: 'Sphère solide cristallisée grandissant de 1 mm par an au fur et à mesure que la Terre refroidit.',
-        color: 0xfff3b0,
+        description: 'Sphère solide cristallisée incandescente grandissant de 1 mm par an au fur et à mesure que la Terre refroidit.',
+        color: 0xfff4b8,
         innerRadiusRatio: 0.0,
-        outerRadiusRatio: 0.20,
+        outerRadiusRatio: 0.19,
       },
       {
         id: 'outer_core',
@@ -234,10 +234,10 @@ export const STRUCTURE_CATALOG: Record<CelestialBodyId, CelestialBodyStructure> 
         thicknessKm: 2260,
         temperature: '4 000 - 5 500 °C',
         composition: 'Fer liquide, nickel, traces de silicium et oxygène',
-        description: 'Convection turbulente de métal liquide générant le bouclier magnétique protégeant la vie du vent solaire.',
-        color: 0xe76f51,
-        innerRadiusRatio: 0.20,
-        outerRadiusRatio: 0.55,
+        description: 'Convection turbulente de métal liquide générant le bouclier magnétique protégeant l\'atmosphère du vent solaire.',
+        color: 0xf97316,
+        innerRadiusRatio: 0.19,
+        outerRadiusRatio: 0.54,
       },
       {
         id: 'mantle',
@@ -247,10 +247,10 @@ export const STRUCTURE_CATALOG: Record<CelestialBodyId, CelestialBodyStructure> 
         thicknessKm: 2855,
         temperature: '1 000 - 3 700 °C',
         composition: 'Silicates magnésiens, bridgmanite, olivine, péridotite',
-        description: 'Roches ductiles solides se déplaçant de quelques centimètres par an par convection mantellique.',
-        color: 0x2a9d8f,
-        innerRadiusRatio: 0.55,
-        outerRadiusRatio: 0.96,
+        description: 'Roches chaudes et ductiles animées par de vastes cellules de convection qui mettent les plaques tectoniques en mouvement.',
+        color: 0xdc2626,
+        innerRadiusRatio: 0.54,
+        outerRadiusRatio: 0.955,
       },
       {
         id: 'crust',
@@ -259,10 +259,10 @@ export const STRUCTURE_CATALOG: Record<CelestialBodyId, CelestialBodyStructure> 
         depthKm: '0 - 35 km (jusqu\'à 70 km sous l\'Himalaya)',
         thicknessKm: 35,
         temperature: '-50 °C à +500 °C',
-        composition: 'Granites continentaux, basaltes océaniques, sédiments',
-        description: 'Pellicule externe fragmentée en plaques tectoniques mobiles abritant la biosphère et Paris.',
-        color: 0x1d4ed8,
-        innerRadiusRatio: 0.96,
+        composition: 'Granites continentaux, basaltes océaniques, océans & atmosphère',
+        description: 'Pellicule externe fragmentée en plaques tectoniques mobiles abritant les océans liquides, la biosphère et les continents.',
+        color: 0x2563eb,
+        innerRadiusRatio: 0.955,
         outerRadiusRatio: 1.0,
       },
     ],
@@ -702,54 +702,9 @@ function getPlanetSurfaceTexture(id: CelestialBodyId): THREE.CanvasTexture {
   const h = canvas.height;
 
   if (id === 'earth') {
-    // Realistic Earth: deep ocean, continents, white swirls of clouds, polar ice
-    const oceanGrad = ctx.createLinearGradient(0, 0, 0, h);
-    oceanGrad.addColorStop(0, '#0a2e5c');
-    oceanGrad.addColorStop(0.5, '#0284c7');
-    oceanGrad.addColorStop(1, '#0a2e5c');
-    ctx.fillStyle = oceanGrad;
-    ctx.fillRect(0, 0, w, h);
-
-    // Continents
-    ctx.fillStyle = '#166534';
-    ctx.beginPath(); // North America
-    ctx.ellipse(w * 0.22, h * 0.32, w * 0.12, h * 0.14, -0.25, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#15803d';
-    ctx.beginPath(); // South America
-    ctx.ellipse(w * 0.3, h * 0.68, w * 0.07, h * 0.18, 0.3, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#166534';
-    ctx.beginPath(); // Eurasia
-    ctx.ellipse(w * 0.68, h * 0.32, w * 0.18, h * 0.15, 0.1, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#854d0e';
-    ctx.beginPath(); // Sahara / Africa
-    ctx.ellipse(w * 0.52, h * 0.52, w * 0.08, h * 0.18, 0.05, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#ca8a04';
-    ctx.beginPath(); // Australia
-    ctx.ellipse(w * 0.84, h * 0.72, w * 0.06, h * 0.08, 0.15, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Polar ice caps
-    ctx.fillStyle = '#f8fafc';
-    ctx.fillRect(0, 0, w, h * 0.08);
-    ctx.fillRect(0, h * 0.92, w, h * 0.08);
-
-    // Swirling atmospheric clouds
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
-    for (let i = 0; i < 28; i++) {
-      const cx = (i * 39) % w;
-      const cy = (i * 21) % h;
-      ctx.beginPath();
-      ctx.ellipse(cx, cy, 45 + (i % 6) * 12, 10 + (i % 4) * 6, (i * 0.25), 0, Math.PI * 2);
-      ctx.fill();
-    }
+    const tex = createEarthTexture();
+    textureCache.set(cacheKey, tex);
+    return tex;
   } else if (id === 'mars') {
     // Rusty ochre-red base
     ctx.fillStyle = '#c2410c';
@@ -1022,13 +977,16 @@ export const PlanetaryStructure3D: React.FC<PlanetaryStructure3DProps> = ({ onBa
   const [autoRotate, setAutoRotate] = useState<boolean>(true);
   const [viewAngle, setViewAngle] = useState<'cutaway' | 'exploded' | 'full'>('cutaway');
   const [isPresentationOpen, setIsPresentationOpen] = useState<boolean>(true);
+  const [webglError, setWebglError] = useState<string | null>(null);
 
   const canvasContainerRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const layersGroupRef = useRef<THREE.Group | null>(null);
   const ringsGroupRef = useRef<THREE.Group | null>(null);
-  const layerMeshesRef = useRef<Map<string, THREE.Mesh>>(new Map());
+  const layerMeshesRef = useRef<Map<string, THREE.Object3D>>(new Map());
+  const autoRotateRef = useRef<boolean>(autoRotate);
+  autoRotateRef.current = autoRotate;
 
   const currentBody = STRUCTURE_CATALOG[selectedBodyId];
   const activeLayer = currentBody.layers.find((l) => l.id === selectedLayerId) || currentBody.layers[0];
@@ -1045,24 +1003,39 @@ export const PlanetaryStructure3D: React.FC<PlanetaryStructure3DProps> = ({ onBa
 
     // Detect software WebGL
     const isSoftwareGl = (() => {
-      const probeCanvas = document.createElement('canvas');
-      const gl = probeCanvas.getContext('webgl2') || probeCanvas.getContext('webgl');
-      if (!gl) return true;
-      const ext = gl.getExtension('WEBGL_debug_renderer_info');
-      const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
-      const gpu = String(gl.getParameter(param));
-      gl.getExtension('WEBGL_lose_context')?.loseContext();
-      return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+      try {
+        const probeCanvas = document.createElement('canvas');
+        const gl = probeCanvas.getContext('webgl2') || probeCanvas.getContext('webgl');
+        if (!gl) return true;
+        const ext = gl.getExtension('WEBGL_debug_renderer_info');
+        const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
+        const gpu = String(gl.getParameter(param));
+        gl.getExtension('WEBGL_lose_context')?.loseContext();
+        return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+      } catch {
+        return true;
+      }
     })();
+
+    const initialW = Math.max(1, container.clientWidth || 640);
+    const initialH = Math.max(1, container.clientHeight || 440);
 
     const scene = new THREE.Scene();
     sceneRef.current = scene;
 
-    const camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.1, 1000);
+    const camera = new THREE.PerspectiveCamera(45, initialW / initialH, 0.1, 1000);
     camera.position.set(24, 14, 28);
 
-    const renderer = new THREE.WebGLRenderer({ antialias: !isSoftwareGl, alpha: true, powerPreference: 'high-performance' });
-    renderer.setSize(container.clientWidth, container.clientHeight);
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: !isSoftwareGl, alpha: true, powerPreference: 'high-performance' });
+      setWebglError(null);
+    } catch (err) {
+      setWebglError(err instanceof Error ? err.message : 'WebGL indisponible');
+      return;
+    }
+
+    renderer.setSize(initialW, initialH);
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.2;
@@ -1078,9 +1051,14 @@ export const PlanetaryStructure3D: React.FC<PlanetaryStructure3DProps> = ({ onBa
     mainLight.position.set(30, 40, 30);
     scene.add(mainLight);
 
-    const fillLight = new THREE.DirectionalLight(0x93c5fd, 1.0);
+    const fillLight = new THREE.DirectionalLight(0x93c5fd, 0.95);
     fillLight.position.set(-30, -10, -20);
     scene.add(fillLight);
+
+    // Core thermal point light illuminating internal cutaway mantle walls
+    const coreLight = new THREE.PointLight(0xff9b3d, 2.2, 42);
+    coreLight.position.set(0, 0, 0);
+    scene.add(coreLight);
 
     // Cosmic background star dust inside canvas
     const starCount = 300;
@@ -1096,13 +1074,15 @@ export const PlanetaryStructure3D: React.FC<PlanetaryStructure3DProps> = ({ onBa
     const stars = new THREE.Points(starGeom, starMat);
     scene.add(stars);
 
-    // Group for all planetary layers
+    // Group for all planetary layers — orient cutaway window directly toward the camera on load
     const layersGroup = new THREE.Group();
+    layersGroup.rotation.y = Math.PI * 0.96;
     scene.add(layersGroup);
     layersGroupRef.current = layersGroup;
 
     // Rings group for Saturn & Haumea
     const ringsGroup = new THREE.Group();
+    ringsGroup.rotation.y = Math.PI * 0.96;
     scene.add(ringsGroup);
     ringsGroupRef.current = ringsGroup;
 
@@ -1161,20 +1141,25 @@ export const PlanetaryStructure3D: React.FC<PlanetaryStructure3DProps> = ({ onBa
     // Handle Resize
     const handleResize = () => {
       if (!container || !renderer) return;
-      camera.aspect = container.clientWidth / container.clientHeight;
+      const w = Math.max(1, container.clientWidth);
+      const h = Math.max(1, container.clientHeight);
+      camera.aspect = w / h;
       camera.updateProjectionMatrix();
-      renderer.setSize(container.clientWidth, container.clientHeight);
+      renderer.setSize(w, h);
     };
     window.addEventListener('resize', handleResize);
+    const resizeObserver = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(handleResize) : null;
+    resizeObserver?.observe(container);
+    const initRaf = requestAnimationFrame(handleResize);
 
     // Animation Loop
     let animId: number;
     const animate = () => {
       animId = requestAnimationFrame(animate);
 
-      if (autoRotate && !isDragging) {
-        layersGroup.rotation.y += 0.006;
-        ringsGroup.rotation.y += 0.006;
+      if (autoRotateRef.current && !isDragging) {
+        layersGroup.rotation.y += 0.0045;
+        ringsGroup.rotation.y += 0.0045;
       }
 
       // Smooth inertia damping
@@ -1193,7 +1178,9 @@ export const PlanetaryStructure3D: React.FC<PlanetaryStructure3DProps> = ({ onBa
     animate();
 
     return () => {
+      cancelAnimationFrame(initRaf);
       cancelAnimationFrame(animId);
+      resizeObserver?.disconnect();
       dom.removeEventListener('mousedown', onMouseDown);
       window.removeEventListener('mousemove', onMouseMove);
       window.removeEventListener('mouseup', onMouseUp);
@@ -1210,7 +1197,49 @@ export const PlanetaryStructure3D: React.FC<PlanetaryStructure3DProps> = ({ onBa
     buildLayers(layersGroupRef.current, ringsGroupRef.current, currentBody, explodedAmount, selectedLayerId);
   }, [explodedAmount, selectedLayerId, viewAngle]);
 
-  // Helper: construct cutaway 3D concentric shells with exploded view
+  // Helper: create solid flat meridional cross-section cap between innerR and outerR at azimuth uAngle
+  function createMeridianCapGeometry(
+    innerR: number,
+    outerR: number,
+    uAngle: number,
+    vSteps = 32
+  ): THREE.BufferGeometry {
+    const geom = new THREE.BufferGeometry();
+    const dx = -Math.cos(uAngle);
+    const dz = Math.sin(uAngle);
+    const positions: number[] = [];
+    const uvs: number[] = [];
+    const indices: number[] = [];
+
+    for (let i = 0; i <= vSteps; i++) {
+      const t = i / vSteps;
+      const v = t * Math.PI;
+      const sinV = Math.sin(v);
+      const cosV = Math.cos(v);
+
+      positions.push(innerR * sinV * dx, innerR * cosV, innerR * sinV * dz);
+      uvs.push(innerR / Math.max(0.01, outerR), t);
+
+      positions.push(outerR * sinV * dx, outerR * cosV, outerR * sinV * dz);
+      uvs.push(1.0, t);
+    }
+
+    for (let i = 0; i < vSteps; i++) {
+      const a = i * 2;
+      const b = a + 1;
+      const c = a + 2;
+      const d = a + 3;
+      indices.push(a, b, d, a, d, c);
+    }
+
+    geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geom.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geom.setIndex(indices);
+    geom.computeVertexNormals();
+    return geom;
+  }
+
+  // Helper: construct solid cutaway 3D concentric shells with exploded view
   function buildLayers(
     group: THREE.Group,
     rGroup: THREE.Group,
@@ -1218,70 +1247,42 @@ export const PlanetaryStructure3D: React.FC<PlanetaryStructure3DProps> = ({ onBa
     exploded: number,
     highlightedId: string | null
   ) {
-    // Clear old meshes
+    const disposeObjectTree = (root: THREE.Object3D) => {
+      root.traverse((node) => {
+        if (node instanceof THREE.Mesh || node instanceof THREE.LineSegments) {
+          node.geometry?.dispose();
+          const mats = Array.isArray(node.material) ? node.material : [node.material];
+          mats.forEach((m) => m?.dispose());
+        }
+      });
+    };
+
     while (group.children.length > 0) {
-      const obj = group.children[0] as THREE.Mesh;
+      const obj = group.children[0];
       group.remove(obj);
-      obj.geometry?.dispose();
-      if (Array.isArray(obj.material)) {
-        obj.material.forEach((m) => m.dispose());
-      } else {
-        obj.material?.dispose();
-      }
+      disposeObjectTree(obj);
     }
     while (rGroup.children.length > 0) {
-      const obj = rGroup.children[0] as THREE.Mesh;
+      const obj = rGroup.children[0];
       rGroup.remove(obj);
-      obj.geometry?.dispose();
+      disposeObjectTree(obj);
     }
     layerMeshesRef.current.clear();
 
     const baseRadius = 10;
     const isHaumea = body.isEllipsoid;
-
-    // Angle theta for cutaway (0.25 means 90° wedge cut out, 0 means complete sphere)
-    const thetaLength = viewAngle === 'full' ? Math.PI * 2 : Math.PI * 1.5; // Cut 90 degrees out to see inside!
+    const isCutaway = viewAngle !== 'full';
+    const thetaLength = isCutaway ? Math.PI * 1.5 : Math.PI * 2;
 
     body.layers.forEach((layer, idx) => {
       const isHighlighted = layer.id === highlightedId;
       const layerOuterR = Math.max(1.8, layer.outerRadiusRatio * baseRadius);
-      const layerInnerR = layer.innerRadiusRatio * baseRadius;
-
-      // Exploded distance along X / Z radial vector
+      const prevOuterR = idx === 0 ? 0 : Math.max(1.8, body.layers[idx - 1].outerRadiusRatio * baseRadius);
+      const layerInnerR = idx === 0 ? 0 : Math.min(layerOuterR - 0.12, prevOuterR);
       const radialOffset = exploded * (idx * 2.8);
 
-      // Create geometry
-      let geom: THREE.BufferGeometry;
-
-      if (idx === 0) {
-        // Central Core: solid sphere sector
-        geom = new THREE.SphereGeometry(
-          layerOuterR,
-          36,
-          36,
-          0,
-          thetaLength,
-          0,
-          Math.PI
-        );
-      } else {
-        // Concentric hollow shell
-        // Ring/Shell with inner and outer surfaces
-        geom = new THREE.SphereGeometry(
-          layerOuterR,
-          36,
-          36,
-          0,
-          thetaLength,
-          0,
-          Math.PI
-        );
-      }
-
-      // If Hauméa, stretch into a 3D triaxial ellipsoid (ballon de rugby)
-      if (isHaumea) {
-        geom.scale(1.4, 0.9, 0.7);
-      }
+      const shellGroup = new THREE.Group();
+      shellGroup.position.set(radialOffset * 0.8, radialOffset * 0.38, radialOffset * 0.6);
 
       const isOutermost = idx === body.layers.length - 1;
       const isInnerCore = idx === 0;
@@ -1304,36 +1305,143 @@ export const PlanetaryStructure3D: React.FC<PlanetaryStructure3DProps> = ({ onBa
         layerTexture = getLayerTexture('mantle', layer.color);
       }
 
-      const mat = new THREE.MeshStandardMaterial({
-        map: layerTexture,
-        color: isOutermost ? 0xffffff : new THREE.Color(layer.color),
-        roughness: isHighlighted ? 0.25 : (isOutermost ? 0.45 : 0.65),
-        metalness: isInnerCore ? 0.5 : (isHighlighted ? 0.3 : 0.1),
-        emissive: isHighlighted
-          ? new THREE.Color(layer.color).multiplyScalar(0.4)
-          : (isInnerCore ? new THREE.Color(0xffaa22).multiplyScalar(0.45) : new THREE.Color(0x000000)),
-        side: THREE.DoubleSide,
-      });
+      // Outer spherical wall
+      const outerGeom = new THREE.SphereGeometry(layerOuterR, 48, 36, 0, thetaLength, 0, Math.PI);
+      if (isHaumea) outerGeom.scale(1.4, 0.9, 0.7);
 
-      const mesh = new THREE.Mesh(geom, mat);
-      // Exploded displacement along radial direction
-      mesh.position.set(radialOffset * 0.8, radialOffset * 0.4, radialOffset * 0.6);
-
-      // Cross-section highlight rings for cutaway edges
-      if (viewAngle !== 'full') {
-        const edgeGeom = new THREE.EdgesGeometry(geom, 25);
-        const edgeMat = new THREE.LineBasicMaterial({
-          color: isHighlighted ? 0xffffff : 0x000000,
-          linewidth: 1.5,
-          transparent: true,
-          opacity: 0.4,
+      let outerMat: THREE.Material;
+      if (body.id === 'earth' && isOutermost) {
+        let earthBump = textureCache.get('earth_bump_tex');
+        if (!earthBump) {
+          earthBump = createEarthBumpTexture();
+          textureCache.set('earth_bump_tex', earthBump);
+        }
+        let earthRough = textureCache.get('earth_rough_tex');
+        if (!earthRough) {
+          earthRough = createEarthRoughnessTexture();
+          textureCache.set('earth_rough_tex', earthRough);
+        }
+        outerMat = new THREE.MeshPhysicalMaterial({
+          map: layerTexture,
+          bumpMap: earthBump,
+          bumpScale: 0.16,
+          roughnessMap: earthRough,
+          roughness: 0.86,
+          metalness: 0.05,
+          clearcoat: 0.22,
+          clearcoatRoughness: 0.35,
+          emissive: isHighlighted ? new THREE.Color(0x1d4ed8).multiplyScalar(0.28) : new THREE.Color(0x000000),
+          side: THREE.FrontSide,
         });
-        const edgeLine = new THREE.LineSegments(edgeGeom, edgeMat);
-        mesh.add(edgeLine);
+      } else {
+        outerMat = new THREE.MeshStandardMaterial({
+          map: layerTexture,
+          color: isOutermost ? 0xffffff : new THREE.Color(layer.color),
+          roughness: isHighlighted ? 0.25 : (isOutermost ? 0.45 : 0.62),
+          metalness: isInnerCore ? 0.55 : (isHighlighted ? 0.28 : 0.1),
+          emissive: isHighlighted
+            ? new THREE.Color(layer.color).multiplyScalar(0.42)
+            : isInnerCore
+              ? new THREE.Color(0xffb733).multiplyScalar(0.55)
+              : isOuterCore
+                ? new THREE.Color(0xea580c).multiplyScalar(0.22)
+                : new THREE.Color(0x000000),
+          side: isCutaway && idx === 0 && layerInnerR === 0 ? THREE.FrontSide : THREE.DoubleSide,
+        });
+      }
+      const outerMesh = new THREE.Mesh(outerGeom, outerMat);
+      shellGroup.add(outerMesh);
+
+      // Earth Cutaway Cloud & Rayleigh Rim layers
+      if (body.id === 'earth' && isOutermost) {
+        let cloudTex = textureCache.get('earth_clouds_tex');
+        if (!cloudTex) {
+          cloudTex = createEarthCloudTexture();
+          textureCache.set('earth_clouds_tex', cloudTex);
+        }
+        const cloudGeom = new THREE.SphereGeometry(layerOuterR * 1.022, 48, 36, 0, thetaLength, 0, Math.PI);
+        const cloudMat = new THREE.MeshStandardMaterial({
+          map: cloudTex,
+          transparent: true,
+          opacity: 0.46,
+          depthWrite: false,
+          roughness: 0.9,
+          side: THREE.FrontSide,
+        });
+        shellGroup.add(new THREE.Mesh(cloudGeom, cloudMat));
+
+        const atmoGeom = new THREE.SphereGeometry(layerOuterR * 1.045, 42, 32, 0, thetaLength, 0, Math.PI);
+        const atmoMat = new THREE.MeshBasicMaterial({
+          color: 0x38bdf8,
+          transparent: true,
+          opacity: 0.12,
+          side: THREE.BackSide,
+          depthWrite: false,
+        });
+        shellGroup.add(new THREE.Mesh(atmoGeom, atmoMat));
       }
 
-      group.add(mesh);
-      layerMeshesRef.current.set(layer.id, mesh);
+      // Solid cutaway flat end-caps + concave inner wall for thick layers
+      if (isCutaway) {
+        if (layerInnerR > 0.05) {
+          const innerGeom = new THREE.SphereGeometry(layerInnerR, 36, 28, 0, thetaLength, 0, Math.PI);
+          if (isHaumea) innerGeom.scale(1.4, 0.9, 0.7);
+          const innerMat = new THREE.MeshStandardMaterial({
+            map: isOutermost ? getLayerTexture('mantle', 0x7f1d1d) : layerTexture,
+            color: isOutermost ? 0x991b1b : new THREE.Color(layer.color).multiplyScalar(0.92),
+            roughness: 0.65,
+            metalness: 0.1,
+            emissive: isOuterCore ? new THREE.Color(0xf97316).multiplyScalar(0.2) : new THREE.Color(0x000000),
+            side: THREE.BackSide,
+          });
+          shellGroup.add(new THREE.Mesh(innerGeom, innerMat));
+        }
+
+        const capTex = isOutermost
+          ? getLayerTexture('mantle', body.id === 'earth' ? 0xb91c1c : layer.color)
+          : layerTexture;
+        const capColor = isOutermost && body.id === 'earth'
+          ? 0x7f1d1d
+          : layer.color;
+        const capMat = new THREE.MeshStandardMaterial({
+          map: capTex,
+          color: new THREE.Color(capColor),
+          roughness: isInnerCore ? 0.35 : 0.55,
+          metalness: isInnerCore ? 0.45 : 0.12,
+          emissive: isHighlighted
+            ? new THREE.Color(layer.color).multiplyScalar(0.45)
+            : isInnerCore
+              ? new THREE.Color(0xffcc55).multiplyScalar(0.6)
+              : isOuterCore
+                ? new THREE.Color(0xf97316).multiplyScalar(0.28)
+                : body.id === 'earth' && layer.id === 'mantle'
+                  ? new THREE.Color(0x991b1b).multiplyScalar(0.18)
+                  : new THREE.Color(0x000000),
+          side: THREE.DoubleSide,
+        });
+
+        const cap0 = createMeridianCapGeometry(layerInnerR, layerOuterR, 0, 32);
+        const cap1 = createMeridianCapGeometry(layerInnerR, layerOuterR, thetaLength, 32);
+        if (isHaumea) {
+          cap0.scale(1.4, 0.9, 0.7);
+          cap1.scale(1.4, 0.9, 0.7);
+        }
+        const capMesh0 = new THREE.Mesh(cap0, capMat);
+        const capMesh1 = new THREE.Mesh(cap1, capMat);
+        shellGroup.add(capMesh0);
+        shellGroup.add(capMesh1);
+
+        const edgeMat = new THREE.LineBasicMaterial({
+          color: isHighlighted ? 0xffffff : 0xfbbf24,
+          transparent: true,
+          opacity: isHighlighted ? 0.75 : 0.25,
+        });
+        shellGroup.add(new THREE.LineSegments(new THREE.EdgesGeometry(cap0, 20), edgeMat));
+        shellGroup.add(new THREE.LineSegments(new THREE.EdgesGeometry(cap1, 20), edgeMat));
+      }
+
+      group.add(shellGroup);
+      layerMeshesRef.current.set(layer.id, shellGroup);
     });
 
     // Add Rings if Saturn or Haumea
@@ -1372,15 +1480,6 @@ export const PlanetaryStructure3D: React.FC<PlanetaryStructure3DProps> = ({ onBa
       return enMap[id] || STRUCTURE_CATALOG[id].name;
     }
     return STRUCTURE_CATALOG[id].name;
-  };
-
-  const getCategoryLabel = (cat: string) => {
-    if (!isEn) return cat;
-    if (cat === 'Tellurique') return 'Terrestrial';
-    if (cat === 'Géante Gazeuse') return 'Gas Giant';
-    if (cat === 'Géante de Glaces') return 'Ice Giant';
-    if (cat === 'Planète Naine') return 'Dwarf Planet';
-    return cat;
   };
 
   const getLayerName = (layer: StructureLayer) => {
@@ -1457,7 +1556,7 @@ export const PlanetaryStructure3D: React.FC<PlanetaryStructure3DProps> = ({ onBa
           <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full border text-xs ${
             isLight ? 'bg-purple-50 border-purple-300 text-purple-800' : 'bg-purple-950/60 border-purple-500/30 text-purple-200'
           }`}>
-            <Layers className="w-3.5 h-3.5 text-purple-400 animate-pulse" />
+            <Layers className="w-3.5 h-3.5 text-purple-400" />
             <span>{isEn ? '8 Planets + Pluto & Haumea' : '8 Planètes + Pluton & Hauméa'}</span>
           </div>
         </div>
@@ -1509,7 +1608,7 @@ export const PlanetaryStructure3D: React.FC<PlanetaryStructure3DProps> = ({ onBa
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <div className="p-2 rounded-xl bg-purple-500/20 border border-purple-400/40 text-purple-300">
-                <Layers className="w-5 h-5 animate-pulse" />
+                <Layers className="w-5 h-5" />
               </div>
               <div>
                 <h3 className="text-sm sm:text-base font-black text-white font-orbitron tracking-wide flex items-center gap-2">
@@ -1596,7 +1695,7 @@ export const PlanetaryStructure3D: React.FC<PlanetaryStructure3DProps> = ({ onBa
       <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-5 min-h-[580px]">
         
         {/* LEFT: 3D Interactive Three.js Cutaway Canvas */}
-        <div className="lg:col-span-7 flex flex-col rounded-2xl bg-[#070914]/90 border-2 border-purple-500/50 shadow-2xl glow-purple overflow-hidden relative">
+        <div className="lg:col-span-7 flex flex-col min-h-[500px] rounded-2xl bg-[#070914]/90 border-2 border-purple-500/50 shadow-2xl glow-purple overflow-hidden relative">
           
           {/* 3D Controls Bar */}
           <div className="absolute top-4 left-4 right-4 z-10 flex flex-wrap items-center justify-between gap-3 pointer-events-none">
@@ -1641,7 +1740,19 @@ export const PlanetaryStructure3D: React.FC<PlanetaryStructure3DProps> = ({ onBa
           </div>
 
           {/* Three.js Container */}
-          <div ref={canvasContainerRef} className="w-full flex-1 min-h-[420px] cursor-grab active:cursor-grabbing" />
+          <div className="relative w-full h-[430px] lg:h-full min-h-[420px]">
+            <div ref={canvasContainerRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
+            {webglError && (
+              <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-slate-950/90 text-slate-200">
+                <p className="text-sm font-orbitron font-bold text-amber-300 mb-2">
+                  Rendu WebGL 3D indisponible sur ce navigateur
+                </p>
+                <p className="text-xs text-slate-400 max-w-md">
+                  Consultez les détails scientifiques des couches dans le panneau de droite ({webglError}).
+                </p>
+              </div>
+            )}
+          </div>
 
           {/* Bottom Slider: Exploded Layers Control */}
           <div className="px-6 py-3.5 bg-slate-950/90 border-t border-purple-900/50 flex flex-wrap items-center justify-between gap-4 backdrop-blur-md">

@@ -25,6 +25,7 @@ import {
   Sliders
 } from 'lucide-react';
 import { useSettings } from '../context/SettingsContext';
+import { recordQuizCompletion } from '../data/careerChallengesData';
 
 interface QuizModalProps {
   onBack: () => void;
@@ -597,6 +598,7 @@ export const QuizModal: React.FC<QuizModalProps> = ({ onBack }) => {
         }
       }
 
+      recordQuizCompletion();
       setScreen('result');
     }
   };
@@ -645,8 +647,8 @@ export const QuizModal: React.FC<QuizModalProps> = ({ onBack }) => {
       <canvas ref={starsCanvasRef} className="fixed inset-0 w-full h-full pointer-events-none z-0" />
 
       {/* Floating Glowing Nebulas */}
-      <div className="fixed top-1/4 -left-20 w-96 h-96 bg-purple-900/30 rounded-full blur-3xl pointer-events-none animate-pulse" />
-      <div className="fixed bottom-1/4 -right-20 w-96 h-96 bg-cyan-900/30 rounded-full blur-3xl pointer-events-none animate-pulse" style={{ animationDelay: '2s' }} />
+      <div className="fixed top-1/4 -left-20 w-96 h-96 bg-purple-900/30 rounded-full blur-3xl pointer-events-none" />
+      <div className="fixed bottom-1/4 -right-20 w-96 h-96 bg-cyan-900/30 rounded-full blur-3xl pointer-events-none" />
 
       {/* Header Navigation */}
       <header className="relative z-10 w-full max-w-5xl mx-auto px-4 py-4 flex items-center justify-between">
@@ -895,7 +897,7 @@ export const QuizModal: React.FC<QuizModalProps> = ({ onBack }) => {
 
                 {/* Timer Bar */}
                 <div className={`flex items-center gap-2 font-mono font-bold text-xs sm:text-sm ${
-                  timeLeft <= 3 ? 'text-rose-400 animate-pulse' : 'text-slate-300'
+                  timeLeft <= 3 ? 'text-rose-400' : 'text-slate-300'
                 }`}>
                   <Clock className="w-4 h-4 text-cyan-400" />
                   <span>{timeLeft}s</span>

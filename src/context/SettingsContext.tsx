@@ -9,6 +9,9 @@ export interface SettingsContextType {
   effectiveTheme: 'dark' | 'light';
   setTheme: (theme: ThemeMode) => void;
   toggleTheme: () => void;
+  astrophotographyMode: boolean;
+  setAstrophotographyMode: (enabled: boolean) => void;
+  toggleAstrophotographyMode: () => void;
   language: Language;
   setLanguage: (lang: Language) => void;
   toggleLanguage: () => void;
@@ -41,12 +44,45 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return true;
   });
 
-  // Language state
-  const [language, setLanguageState] = useState<Language>(() => {
-    const saved = localStorage.getItem('astroma_lang');
-    if (saved === 'fr' || saved === 'en') return saved;
-    return 'fr';
-  });
+  // Language state: locked to French ('fr')
+  const [language, setLanguageState] = useState<Language>('fr');
+
+  useEffect(() => {
+    try {
+      localStorage.removeItem('astroma_lang');
+      localStorage.removeItem('astroma_night_mode');
+      document.documentElement.classList.remove('night-vision');
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  // Astrophotography Mode state (hides UI overlays for pristine screenshots & celestial wallpapers)
+  const [astrophotographyMode, setAstrophotographyModeState] = useState<boolean>(false);
+
+  const setAstrophotographyMode = (enabled: boolean) => {
+    setAstrophotographyModeState(enabled);
+  };
+
+  const toggleAstrophotographyMode = () => {
+    setAstrophotographyModeState((prev) => !prev);
+  };
+
+  // Keyboard shortcut listener: Pressing 'Escape' or 'H' toggles Astrophotography UI hiding
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Don't trigger if user is typing in an input
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+
+      if (e.key === 'Escape' && astrophotographyMode) {
+        setAstrophotographyModeState(false);
+      } else if (e.key === 'h' || e.key === 'H') {
+        toggleAstrophotographyMode();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [astrophotographyMode]);
 
   // Readability & Accessibility states
   const [highContrast, setHighContrastState] = useState<boolean>(() => {
@@ -90,6 +126,12 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       root.classList.remove('dark');
     }
 
+    if (astrophotographyMode) {
+      root.classList.add('astrophotography-mode');
+    } else {
+      root.classList.remove('astrophotography-mode');
+    }
+
     if (highContrast) {
       root.classList.add('high-contrast');
     } else {
@@ -107,7 +149,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
 
     root.setAttribute('lang', language);
-  }, [effectiveTheme, highContrast, textSize, reducedMotion, language]);
+  }, [effectiveTheme, astrophotographyMode, highContrast, textSize, reducedMotion, language]);
 
   // Setters with persistence
   const setTheme = (newTheme: ThemeMode) => {
@@ -120,14 +162,12 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setTheme(nextTheme);
   };
 
-  const setLanguage = (newLang: Language) => {
-    setLanguageState(newLang);
-    localStorage.setItem('astroma_lang', newLang);
+  const setLanguage = (_newLang: Language) => {
+    setLanguageState('fr');
   };
 
   const toggleLanguage = () => {
-    const nextLang: Language = language === 'fr' ? 'en' : 'fr';
-    setLanguage(nextLang);
+    setLanguageState('fr');
   };
 
   const setHighContrast = (enabled: boolean) => {
@@ -157,6 +197,9 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         effectiveTheme,
         setTheme,
         toggleTheme,
+        astrophotographyMode,
+        setAstrophotographyMode,
+        toggleAstrophotographyMode,
         language,
         setLanguage,
         toggleLanguage,

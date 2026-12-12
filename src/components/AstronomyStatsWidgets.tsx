@@ -11,9 +11,6 @@ import {
   ChevronDown, 
   ChevronUp, 
   Clock, 
-  Sparkles, 
-  ExternalLink,
-  ShieldAlert,
   Activity
 } from 'lucide-react';
 import { useSettings } from '../context/SettingsContext';
@@ -213,7 +210,7 @@ export const AstronomyStatsWidgets: React.FC = () => {
                 ? 'bg-rose-50 border-rose-300 text-rose-700'
                 : 'bg-rose-950/60 border-rose-500/50 text-rose-300'
             }`}>
-              <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping inline-block" />
+              <span className="w-2 h-2 rounded-full bg-rose-500 inline-block" />
               <span>{t('statsLiveBadge')}</span>
             </div>
 
@@ -321,7 +318,7 @@ export const AstronomyStatsWidgets: React.FC = () => {
                 {t('statsSatellitesTitle')}
               </span>
               <div className="w-7 h-7 rounded-lg bg-cyan-500/20 flex items-center justify-center text-cyan-400">
-                <Satellite className="w-4 h-4 animate-pulse" />
+                <Satellite className="w-4 h-4" />
               </div>
             </div>
 
@@ -338,7 +335,7 @@ export const AstronomyStatsWidgets: React.FC = () => {
 
             <div className="mt-3 pt-2 border-t border-cyan-500/20 flex items-center justify-between text-[10px] text-slate-400">
               <span className="flex items-center gap-1">
-                <Radio className="w-3 h-3 text-cyan-400 animate-ping inline-block" />
+                <Radio className="w-3 h-3 text-cyan-400 inline-block" />
                 <span>US Space Track / NORAD</span>
               </span>
               <span className="text-cyan-400 font-semibold font-orbitron">LEO / GEO</span>
