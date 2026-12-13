@@ -778,8 +778,13 @@ async function startServer() {
   setupSharedObservationWs(server);
 
   if (!isProd) {
+    const disableHmr = process.env.DISABLE_HMR === 'true';
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: disableHmr ? false : true,
+        ws: disableHmr ? false : { server },
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);
