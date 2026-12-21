@@ -883,6 +883,7 @@ export const RocketSpaceTour3D: React.FC<RocketSpaceTour3DProps> = ({
     const glRenderer = String(gl?.getParameter(gl.RENDERER) || '');
     const isSoftwareGl = /SwiftShader|llvmpipe|Software/i.test(glRenderer);
 
+    renderer.debug.checkShaderErrors = false;
     renderer.setSize(width, height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isSoftwareGl ? 1 : 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;

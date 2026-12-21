@@ -805,6 +805,70 @@ export function registerNasaRoutes(app: Express): void {
     }
   });
 
+  // GET /api/nasa/image-proxy?url=https://images-assets.nasa.gov/...
+  // Strictly allowlisted NASA hosts so client PDF export can embed real NASA images without CORS taint.
+  const ALLOWED_NASA_IMAGE_HOSTS = new Set([
+    'images-assets.nasa.gov',
+    'apod.nasa.gov',
+    'www.nasa.gov',
+    'photojournal.jpl.nasa.gov',
+    'assets.science.nasa.gov',
+    'science.nasa.gov',
+  ]);
+  const MAX_PROXY_IMAGE_BYTES = 5 * 1024 * 1024;
+
+  app.get('/api/nasa/image-proxy', async (req: Request, res: ExpressResponse) => {
+    const rawUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
+    if (!rawUrl) {
+      return res.status(400).json({ error: 'Missing url parameter' });
+    }
+    let parsed: URL;
+    try {
+      parsed = new URL(rawUrl);
+    } catch {
+      return res.status(400).json({ error: 'Invalid URL' });
+    }
+    if (parsed.protocol !== 'https:' || !ALLOWED_NASA_IMAGE_HOSTS.has(parsed.hostname.toLowerCase())) {
+      return res.status(403).json({ error: 'Host not allowed' });
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10000);
+    try {
+      const upstream = await fetch(parsed.toString(), {
+        signal: controller.signal,
+        headers: {
+          'User-Agent': 'AstroMaObservatory/1.0',
+          Accept: 'image/jpeg,image/png,image/webp,image/*;q=0.8',
+        },
+      });
+      if (!upstream.ok) {
+        return res.status(502).json({ error: `Upstream HTTP ${upstream.status}` });
+      }
+      const contentType = (upstream.headers.get('content-type') || '').toLowerCase();
+      if (!contentType.startsWith('image/')) {
+        return res.status(415).json({ error: 'Upstream response is not an image' });
+      }
+      const declaredLen = Number(upstream.headers.get('content-length') || '0');
+      if (Number.isFinite(declaredLen) && declaredLen > MAX_PROXY_IMAGE_BYTES) {
+        return res.status(413).json({ error: 'Image too large' });
+      }
+      const buf = Buffer.from(await upstream.arrayBuffer());
+      if (buf.byteLength > MAX_PROXY_IMAGE_BYTES) {
+        return res.status(413).json({ error: 'Image too large' });
+      }
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      return res.status(200).send(buf);
+    } catch (err) {
+      console.warn('NASA image proxy error:', (err as Error).message);
+      return res.status(502).json({ error: 'Failed to fetch NASA image' });
+    } finally {
+      clearTimeout(timer);
+    }
+  });
+
   // GET /api/nasa/solar-alerts?refresh=1
   app.get('/api/nasa/solar-alerts', async (req: Request, res: ExpressResponse) => {
     const forceRefresh = req.query.refresh === '1';

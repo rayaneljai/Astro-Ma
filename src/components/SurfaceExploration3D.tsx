@@ -1612,6 +1612,7 @@ export const SurfaceExploration3D: React.FC<SurfaceExploration3DProps> = ({
       return;
     }
 
+    renderer.debug.checkShaderErrors = false;
     renderer.setSize(w, h);
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;

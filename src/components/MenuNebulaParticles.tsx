@@ -45,6 +45,7 @@ export const MenuNebulaParticles: React.FC<MenuNebulaParticlesProps> = ({ isLigh
       return;
     }
 
+    renderer.debug.checkShaderErrors = false;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(window.innerWidth, window.innerHeight);

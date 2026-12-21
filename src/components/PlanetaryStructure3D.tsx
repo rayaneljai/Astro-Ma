@@ -8,6 +8,8 @@ import {
   Activity,
   ChevronRight,
   SplitSquareVertical,
+  FileDown,
+  Check,
 } from 'lucide-react';
 import { soundEngine } from '../utils/audio';
 import { useSettings } from '../context/SettingsContext';
@@ -17,6 +19,11 @@ import {
   createEarthRoughnessTexture,
   createEarthCloudTexture,
 } from '../utils/threeTextures';
+import {
+  exportBodyStructurePdf,
+  exportAllStructuresPdf,
+  StructureBodyPdfInput,
+} from '../utils/pdfExporter';
 
 export type CelestialBodyId = 
   | 'mercury' 
@@ -978,6 +985,7 @@ export const PlanetaryStructure3D: React.FC<PlanetaryStructure3DProps> = ({ onBa
   const [viewAngle, setViewAngle] = useState<'cutaway' | 'exploded' | 'full'>('cutaway');
   const [isPresentationOpen, setIsPresentationOpen] = useState<boolean>(true);
   const [webglError, setWebglError] = useState<string | null>(null);
+  const [pdfFeedback, setPdfFeedback] = useState<'single' | 'all' | null>(null);
 
   const canvasContainerRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
@@ -1035,6 +1043,7 @@ export const PlanetaryStructure3D: React.FC<PlanetaryStructure3DProps> = ({ onBa
       return;
     }
 
+    renderer.debug.checkShaderErrors = false;
     renderer.setSize(initialW, initialH);
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -1512,6 +1521,46 @@ export const PlanetaryStructure3D: React.FC<PlanetaryStructure3DProps> = ({ onBa
     return map[layer.frenchName] || map[layer.name] || layer.name;
   };
 
+  const toStructurePdfInput = (body: CelestialBodyStructure): StructureBodyPdfInput => ({
+    id: body.id,
+    name: bodyDisplayName(body.id),
+    category: body.category,
+    radiusKm: body.radiusKm,
+    massEarth: body.massEarth,
+    centerTemp: body.centerTemp,
+    centerPressure: body.centerPressure,
+    magneticField: body.magneticField,
+    keyFeature: body.keyFeature,
+    layers: body.layers.map((l) => ({
+      name: getLayerName(l),
+      depthKm: l.depthKm,
+      thicknessKm: l.thicknessKm,
+      temperature: l.temperature,
+      composition: l.composition,
+      description: l.description,
+    })),
+  });
+
+  const handleExportCurrentStructurePdf = () => {
+    soundEngine.playClickSound();
+    exportBodyStructurePdf({
+      body: toStructurePdfInput(currentBody),
+      isEn,
+    });
+    setPdfFeedback('single');
+    setTimeout(() => setPdfFeedback((prev) => (prev === 'single' ? null : prev)), 2400);
+  };
+
+  const handleExportAllStructuresPdf = () => {
+    soundEngine.playClickSound();
+    const bodies = (Object.keys(STRUCTURE_CATALOG) as CelestialBodyId[]).map((id) =>
+      toStructurePdfInput(STRUCTURE_CATALOG[id])
+    );
+    exportAllStructuresPdf({ bodies, isEn });
+    setPdfFeedback('all');
+    setTimeout(() => setPdfFeedback((prev) => (prev === 'all' ? null : prev)), 2400);
+  };
+
   return (
     <div className="w-full flex-1 flex flex-col max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 z-20 h-full">
       
@@ -1552,13 +1601,32 @@ export const PlanetaryStructure3D: React.FC<PlanetaryStructure3DProps> = ({ onBa
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full border text-xs ${
             isLight ? 'bg-purple-50 border-purple-300 text-purple-800' : 'bg-purple-950/60 border-purple-500/30 text-purple-200'
           }`}>
             <Layers className="w-3.5 h-3.5 text-purple-400" />
             <span>{isEn ? '8 Planets + Pluto & Haumea' : '8 Planètes + Pluton & Hauméa'}</span>
           </div>
+
+          <button
+            type="button"
+            onClick={handleExportAllStructuresPdf}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-orbitron font-bold uppercase tracking-wider transition-all cursor-pointer shadow-md whitespace-nowrap"
+            title={isEn ? 'Export complete 10-world structures PDF' : 'Exporter le dossier PDF complet des 10 astres'}
+          >
+            {pdfFeedback === 'all' ? (
+              <>
+                <Check className="w-3.5 h-3.5" />
+                <span>{isEn ? 'PDF Exported' : 'PDF exporté !'}</span>
+              </>
+            ) : (
+              <>
+                <FileDown className="w-3.5 h-3.5" />
+                <span>{isEn ? 'Full PDF (10)' : 'Dossier PDF (10 astres)'}</span>
+              </>
+            )}
+          </button>
         </div>
       </div>
 
@@ -1788,13 +1856,32 @@ export const PlanetaryStructure3D: React.FC<PlanetaryStructure3DProps> = ({ onBa
           
           {/* Key Quick Facts Card */}
           <div className="p-5 rounded-2xl bg-gradient-to-br from-[#120a24]/90 to-[#070512]/95 border border-purple-500/40 shadow-xl backdrop-blur-md">
-            <div className="flex items-center justify-between mb-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
               <span className="text-[11px] font-bold uppercase tracking-widest text-purple-400 font-orbitron">
                 {t('structGeophysicCard')}
               </span>
-              <span className="text-xs px-2.5 py-0.5 rounded-full bg-purple-950 border border-purple-400/40 text-purple-200 font-orbitron">
-                {t('structRadius')} {currentBody.radiusKm.toLocaleString(isEn ? 'en-US' : 'fr-FR')} km
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-xs px-2.5 py-0.5 rounded-full bg-purple-950 border border-purple-400/40 text-purple-200 font-orbitron">
+                  {t('structRadius')} {currentBody.radiusKm.toLocaleString(isEn ? 'en-US' : 'fr-FR')} km
+                </span>
+                <button
+                  type="button"
+                  onClick={handleExportCurrentStructurePdf}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-[11px] font-orbitron font-bold cursor-pointer whitespace-nowrap"
+                >
+                  {pdfFeedback === 'single' ? (
+                    <>
+                      <Check className="w-3 h-3" />
+                      <span>{isEn ? 'Saved' : 'Exporté'}</span>
+                    </>
+                  ) : (
+                    <>
+                      <FileDown className="w-3 h-3" />
+                      <span>{isEn ? 'PDF' : 'Fiche PDF'}</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-2 gap-3 text-xs mb-3">

@@ -1554,6 +1554,7 @@ export const SolarSystem3D: React.FC<SolarSystem3DProps> = ({
     }
 
     rendererRef.current = renderer;
+    renderer.debug.checkShaderErrors = false;
     renderer.setSize(w, h);
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -1564,7 +1565,9 @@ export const SolarSystem3D: React.FC<SolarSystem3DProps> = ({
 
     // Environment map with PMREMGenerator
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+    const roomEnv = new RoomEnvironment();
+    scene.environment = pmremGenerator.fromScene(roomEnv, 0.04).texture;
+    roomEnv.dispose();
     pmremGenerator.dispose();
 
     // 1. INSTANCED STARFIELD (GPU-instanced billboarded quads for 60 FPS on lower-end devices)

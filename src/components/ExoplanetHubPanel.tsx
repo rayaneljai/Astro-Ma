@@ -98,6 +98,7 @@ export const ExoplanetHubPanel: React.FC<ExoplanetHubPanelProps> = ({
       setWebglError(err instanceof Error ? err.message : 'WebGL unavailable');
       return;
     }
+    renderer.debug.checkShaderErrors = false;
     renderer.setSize(width, height);
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;

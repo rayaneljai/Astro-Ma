@@ -22,6 +22,9 @@ import { RocketSpaceTour3D } from './components/RocketSpaceTour3D';
 import { SatellitesExplorerModal } from './components/SatellitesExplorerModal';
 import { ArConstellationsModal } from './components/ArConstellationsModal';
 import { PlanetaryComparisonModal } from './components/PlanetaryComparisonModal';
+import { NasaNewsModal } from './components/NasaNewsModal';
+import { GreekMythologyModal } from './components/GreekMythologyModal';
+import { PdfStudioModal } from './components/PdfStudioModal';
 import { MenuNebulaParticles } from './components/MenuNebulaParticles';
 import { SettingsProvider, useSettings } from './context/SettingsContext';
 import { AuthProvider } from './context/AuthContext';
@@ -410,6 +413,21 @@ function AppContent() {
                 onBack={() => handleNavigate('menu')}
                 onExplorePlanet={handleExplorePlanetSurfaceFromInfo}
               />
+            )}
+
+            {/* VIEW: ACTUALITÉS & APOD NASA (Section dédiée) */}
+            {activeView === 'nasa-news' && (
+              <NasaNewsModal onBack={() => handleNavigate('menu')} />
+            )}
+
+            {/* VIEW: L'ASTRONOMIE LIÉE À LA MYTHOLOGIE GRECQUE */}
+            {activeView === 'mythology' && (
+              <GreekMythologyModal onBack={() => handleNavigate('menu')} />
+            )}
+
+            {/* VIEW: ATELIER PDF INTÉGRAL (Lire, Modifier & Télécharger) */}
+            {activeView === 'pdf-studio' && (
+              <PdfStudioModal onBack={() => handleNavigate('menu')} />
             )}
 
           </div>

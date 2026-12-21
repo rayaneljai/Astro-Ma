@@ -14,6 +14,8 @@ import {
   Play,
   Pause,
   Square,
+  FileDown,
+  Check,
 } from 'lucide-react';
 import { soundEngine } from '../utils/audio';
 import { useSettings } from '../context/SettingsContext';
@@ -24,13 +26,18 @@ import {
 } from '../data/famousAstronautsData';
 import { useSpeechSynthesis } from '../utils/useSpeechSynthesis';
 import { RadiationProtectionPanel } from './RadiationProtectionPanel';
+import {
+  exportAstronautCompletePdf,
+  exportSingleAstronautPdf,
+  loadImageAsPdfJpeg,
+} from '../utils/pdfExporter';
 
 interface AstronautCareerModalProps {
   onBack: () => void;
   onOpenLogbook?: () => void;
 }
 
-const STAGES_EN = [
+export const STAGES_EN = [
   {
     step: '01',
     title: 'Selection & Required Profile',
@@ -82,7 +89,7 @@ const STAGES_EN = [
   },
 ];
 
-const STAGES_FR = [
+export const STAGES_FR = [
   {
     step: '01',
     title: 'La Sélection & Profil Requis',
@@ -147,6 +154,8 @@ export const AstronautCareerModal: React.FC<AstronautCareerModalProps> = ({
   const [selectedInfographic, setSelectedInfographic] =
     useState<FamousAstronautInfographic | null>(null);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
+  const [pdfFeedbackId, setPdfFeedbackId] = useState<string | null>(null);
+  const [pdfBusyId, setPdfBusyId] = useState<string | null>(null);
 
   const {
     isSupported: isSpeechSupported,
@@ -209,6 +218,39 @@ export const AstronautCareerModal: React.FC<AstronautCareerModalProps> = ({
     ? 'Becoming an astronaut is one of humanity’s most demanding scientific endeavors. Fewer than 700 humans have orbited Earth since Yuri Gagarin in 1961. Discover how astronauts train—and explore infographics of the pioneers who shaped space history.'
     : "Devenir astronaute est l'une des aventures humaines et scientifiques les plus exigeantes au monde. Moins de 700 êtres humains ont voyagé dans l'espace depuis Youri Gagarine en 1961. Découvrez leur formation et les infographies des pionniers légendaires.";
 
+  const handleExportCompletePdf = () => {
+    soundEngine.playClickSound();
+    exportAstronautCompletePdf({
+      heroTitle: t('astroHeroTitle'),
+      heroIntro,
+      stages,
+      personalities: FAMOUS_ASTRONAUTS_DATA,
+      isEn,
+    });
+    setPdfFeedbackId('complete');
+    setTimeout(() => setPdfFeedbackId((prev) => (prev === 'complete' ? null : prev)), 2400);
+  };
+
+  const handleExportSinglePdf = async (astro: FamousAstronautInfographic) => {
+    if (pdfBusyId === astro.id) return;
+    soundEngine.playClickSound();
+    setPdfBusyId(astro.id);
+    try {
+      const portraitImage = astro.portraitSrc
+        ? await loadImageAsPdfJpeg(astro.portraitSrc, 600, 0.85)
+        : null;
+      exportSingleAstronautPdf({
+        astro,
+        isEn,
+        portraitImage,
+      });
+      setPdfFeedbackId(astro.id);
+      setTimeout(() => setPdfFeedbackId((prev) => (prev === astro.id ? null : prev)), 2400);
+    } finally {
+      setPdfBusyId(null);
+    }
+  };
+
   return (
     <div className="w-full flex-1 flex flex-col max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 z-20">
       {/* Top Bar */}
@@ -254,6 +296,25 @@ export const AstronautCareerModal: React.FC<AstronautCareerModalProps> = ({
 
         {/* Right action buttons */}
         <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={handleExportCompletePdf}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-orbitron font-bold text-xs uppercase tracking-wider transition-all cursor-pointer shadow-md whitespace-nowrap"
+            title={isEn ? 'Export complete astronaut career PDF' : 'Exporter tout le contenu Métier d’Astronaute en PDF'}
+          >
+            {pdfFeedbackId === 'complete' ? (
+              <>
+                <Check className="w-3.5 h-3.5" />
+                <span>{isEn ? 'PDF Exported' : 'PDF exporté !'}</span>
+              </>
+            ) : (
+              <>
+                <FileDown className="w-3.5 h-3.5" />
+                <span>{isEn ? 'Full PDF Guide' : 'Dossier PDF Complet'}</span>
+              </>
+            )}
+          </button>
+
           {onOpenLogbook && (
             <button
               onClick={() => {
@@ -624,6 +685,32 @@ export const AstronautCareerModal: React.FC<AstronautCareerModalProps> = ({
                         )}
 
                         <button
+                          type="button"
+                          disabled={pdfBusyId === astro.id}
+                          onClick={() => void handleExportSinglePdf(astro)}
+                          className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-orbitron font-semibold border transition-all cursor-pointer ${
+                            pdfFeedbackId === astro.id
+                              ? 'bg-emerald-600/20 border-emerald-500 text-emerald-400'
+                              : isLight
+                              ? 'bg-slate-100 text-slate-700 border-slate-300 hover:border-amber-500'
+                              : 'bg-slate-900 text-slate-200 border-slate-700 hover:border-amber-400'
+                          }`}
+                          title={isEn ? 'Export astronaut PDF sheet' : 'Télécharger la fiche PDF'}
+                        >
+                          {pdfFeedbackId === astro.id ? (
+                            <>
+                              <Check className="w-3.5 h-3.5" />
+                              <span>{isEn ? 'Saved' : 'Exporté'}</span>
+                            </>
+                          ) : (
+                            <>
+                              <FileDown className="w-3.5 h-3.5" />
+                              <span>{pdfBusyId === astro.id ? '...' : isEn ? 'PDF' : 'Fiche PDF'}</span>
+                            </>
+                          )}
+                        </button>
+
+                        <button
                           onClick={() => {
                             soundEngine.playClickSound();
                             setSelectedInfographic(astro);
@@ -784,6 +871,25 @@ export const AstronautCareerModal: React.FC<AstronautCareerModalProps> = ({
                     <Square className="w-3.5 h-3.5" />
                   </button>
                 )}
+
+                <button
+                  type="button"
+                  disabled={pdfBusyId === selectedInfographic.id}
+                  onClick={() => void handleExportSinglePdf(selectedInfographic)}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-orbitron font-bold cursor-pointer whitespace-nowrap"
+                >
+                  {pdfFeedbackId === selectedInfographic.id ? (
+                    <>
+                      <Check className="w-3.5 h-3.5" />
+                      <span>{isEn ? 'PDF Exported' : 'PDF exporté !'}</span>
+                    </>
+                  ) : (
+                    <>
+                      <FileDown className="w-3.5 h-3.5" />
+                      <span>{isEn ? 'PDF Sheet' : 'Fiche PDF'}</span>
+                    </>
+                  )}
+                </button>
 
                 <button
                   onClick={() => setSelectedInfographic(null)}

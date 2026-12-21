@@ -61,7 +61,17 @@ import {
   removeCachedCsaSheet,
   setCsaOfflineModePreference,
 } from '../utils/csaOfflineDb';
-import { exportCsaPlanetSheetPdf } from '../utils/pdfExporter';
+import {
+  exportCsaPlanetSheetPdf,
+  exportCosmosBodySheetPdf,
+  loadImageAsPdfJpeg,
+  PdfEmbeddedImage,
+} from '../utils/pdfExporter';
+import { NasaBodyImageCard } from './NasaBodyImageCard';
+import {
+  ResolvedNasaBodyImage,
+  fetchNasaBodyImage,
+} from '../data/nasaBodyQueries';
 
 interface PlanetaryInfoModalProps {
   onBack: () => void;
@@ -159,6 +169,8 @@ export const PlanetaryInfoModal: React.FC<PlanetaryInfoModalProps> = ({
   const [showFullImage, setShowFullImage] = useState<boolean>(false);
   const [copiedDesc, setCopiedDesc] = useState<boolean>(false);
   const [pdfExported, setPdfExported] = useState<boolean>(false);
+  const [pdfGenerating, setPdfGenerating] = useState<boolean>(false);
+  const [resolvedNasaImages, setResolvedNasaImages] = useState<Record<string, ResolvedNasaBodyImage | null>>({});
   const [isBrowserOnline, setIsBrowserOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
@@ -1223,6 +1235,21 @@ export const PlanetaryInfoModal: React.FC<PlanetaryInfoModalProps> = ({
                 language={language}
                 onExpandLightbox={() => setShowFullImage(true)}
               />
+              <NasaBodyImageCard
+                bodyId={currentPlanet.id}
+                bodyNameFr={currentPlanet.frenchName}
+                bodyNameEn={currentPlanet.name}
+                accentHex="#ef4444"
+                isLight={isLight}
+                isEn={isEn}
+                onImageResolved={(img) => {
+                  setResolvedNasaImages((prev) =>
+                    prev[currentPlanet.id]?.imageUrl === img?.imageUrl
+                      ? prev
+                      : { ...prev, [currentPlanet.id]: img }
+                  );
+                }}
+              />
               <p className="text-[11px] text-slate-400 italic text-center">
                 {t('sourceCsa')}
               </p>
@@ -1234,8 +1261,23 @@ export const PlanetaryInfoModal: React.FC<PlanetaryInfoModalProps> = ({
                 language={language}
                 onExpandLightbox={() => setShowFullImage(true)}
               />
+              <NasaBodyImageCard
+                bodyId={currentCosmosEntry.id}
+                bodyNameFr={currentCosmosEntry.name}
+                bodyNameEn={currentCosmosEntry.nameEn}
+                accentHex={currentCosmosEntry.accentColor || '#ef4444'}
+                isLight={isLight}
+                isEn={isEn}
+                onImageResolved={(img) => {
+                  setResolvedNasaImages((prev) =>
+                    prev[currentCosmosEntry.id]?.imageUrl === img?.imageUrl
+                      ? prev
+                      : { ...prev, [currentCosmosEntry.id]: img }
+                  );
+                }}
+              />
               <p className="text-[11px] text-slate-400 italic text-center">
-                {currentCosmosEntry.officialSourceName} — {isEn ? 'Scientific Infographic' : 'Infographie Scientifique'}
+                {currentCosmosEntry.officialSourceName} — {isEn ? 'Scientific Infographic & NASA Image' : 'Infographie Scientifique & Image NASA'}
               </p>
             </>
           ) : null}
@@ -1416,38 +1458,106 @@ export const PlanetaryInfoModal: React.FC<PlanetaryInfoModalProps> = ({
                   </span>
                 </button>
 
-                {activeCategory === 'planets' && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      soundEngine.playClickSound();
-                      const linkedMilestones = CSA_MISSION_MILESTONES.filter((m) =>
-                        m.relatedBodies.includes(currentPlanet.id)
-                      );
-                      exportCsaPlanetSheetPdf({
-                        planet: currentPlanet,
-                        milestones: linkedMilestones,
-                        isEn,
-                        fromOfflineCache: isOfflineModeActive,
-                      });
+                <button
+                  type="button"
+                  disabled={pdfGenerating}
+                  onClick={async () => {
+                    if (pdfGenerating) return;
+                    soundEngine.playClickSound();
+                    setPdfGenerating(true);
+                    try {
+                      const targetId =
+                        activeCategory === 'planets'
+                          ? currentPlanet.id
+                          : currentCosmosEntry?.id;
+                      const targetNameEn =
+                        activeCategory === 'planets'
+                          ? currentPlanet.name
+                          : currentCosmosEntry?.nameEn || '';
+                      if (!targetId) return;
+
+                      let nasaMeta = resolvedNasaImages[targetId] ?? null;
+                      if (!nasaMeta && isBrowserOnline) {
+                        nasaMeta = await fetchNasaBodyImage(targetId, targetNameEn);
+                        if (nasaMeta) {
+                          setResolvedNasaImages((prev) => ({ ...prev, [targetId]: nasaMeta }));
+                        }
+                      }
+
+                      let embeddedImg: PdfEmbeddedImage | null = null;
+                      let caption: string | undefined;
+
+                      if (nasaMeta?.imageUrl) {
+                        embeddedImg = await loadImageAsPdfJpeg(
+                          `/api/nasa/image-proxy?url=${encodeURIComponent(nasaMeta.imageUrl)}`,
+                          720,
+                          0.84
+                        );
+                        if (embeddedImg) {
+                          caption = `${nasaMeta.title} — ${nasaMeta.center}${nasaMeta.nasaId ? ` (${nasaMeta.nasaId})` : ''}`;
+                        }
+                      }
+
+                      if (!embeddedImg && activeCategory === 'planets' && currentPlanet.image) {
+                        embeddedImg = await loadImageAsPdfJpeg(currentPlanet.image, 720, 0.84);
+                        if (embeddedImg) {
+                          caption = isEn
+                            ? `${currentPlanet.name} — CSA / Planetary Visual`
+                            : `${currentPlanet.frenchName} — Visuel ASC / Planétaire`;
+                        }
+                      }
+
+                      if (activeCategory === 'planets') {
+                        const linkedMilestones = CSA_MISSION_MILESTONES.filter((m) =>
+                          m.relatedBodies.includes(currentPlanet.id)
+                        );
+                        exportCsaPlanetSheetPdf({
+                          planet: currentPlanet,
+                          milestones: linkedMilestones,
+                          isEn,
+                          fromOfflineCache: isOfflineModeActive,
+                          nasaImage: embeddedImg,
+                          nasaCaption: caption,
+                        });
+                      } else if (currentCosmosEntry) {
+                        const linkedMilestones = CSA_MISSION_MILESTONES.filter((m) =>
+                          m.relatedBodies.includes(currentCosmosEntry.id)
+                        );
+                        exportCosmosBodySheetPdf({
+                          entry: currentCosmosEntry,
+                          milestones: linkedMilestones,
+                          isEn,
+                          fromOfflineCache: isOfflineModeActive,
+                          nasaImage: embeddedImg,
+                          nasaCaption: caption,
+                        });
+                      }
+
                       setPdfExported(true);
                       setTimeout(() => setPdfExported(false), 2400);
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-orbitron font-bold cursor-pointer whitespace-nowrap"
-                  >
-                    {pdfExported ? (
-                      <>
-                        <Check className="w-3.5 h-3.5" />
-                        <span>{isEn ? 'PDF Exported' : 'PDF exporté !'}</span>
-                      </>
-                    ) : (
-                      <>
-                        <FileDown className="w-3.5 h-3.5" />
-                        <span>{isEn ? 'Export PDF' : 'Fiche PDF'}</span>
-                      </>
-                    )}
-                  </button>
-                )}
+                    } finally {
+                      setPdfGenerating(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-red-600 hover:bg-red-500 disabled:opacity-60 text-white text-xs font-orbitron font-bold cursor-pointer whitespace-nowrap"
+                >
+                  {pdfExported ? (
+                    <>
+                      <Check className="w-3.5 h-3.5" />
+                      <span>{isEn ? 'PDF Exported' : 'PDF exporté !'}</span>
+                    </>
+                  ) : pdfGenerating ? (
+                    <>
+                      <FileDown className="w-3.5 h-3.5 animate-pulse" />
+                      <span>{isEn ? 'PDF...' : 'PDF...'}</span>
+                    </>
+                  ) : (
+                    <>
+                      <FileDown className="w-3.5 h-3.5" />
+                      <span>{isEn ? 'PDF Sheet (NASA)' : 'Fiche PDF (NASA)'}</span>
+                    </>
+                  )}
+                </button>
               </div>
             </div>
 

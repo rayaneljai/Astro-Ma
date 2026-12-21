@@ -142,10 +142,28 @@ const VOICE_ROUTE_RULES: VoiceRouteRule[] = [
     ],
   },
   {
+    view: 'nasa-news',
+    label: 'Actualités & APOD NASA',
+    example: 'Ouvrir les actualités NASA',
+    keywords: ['actualites nasa', 'apod', 'image du jour', 'nasa news', 'nasa'],
+  },
+  {
+    view: 'mythology',
+    label: 'Astronomie & Mythologie Grecque',
+    example: 'Ouvrir la mythologie grecque',
+    keywords: ['mythologie', 'grecque', 'dieux', 'hermes', 'zeus', 'legende'],
+  },
+  {
+    view: 'pdf-studio',
+    label: 'Atelier PDF Intégral',
+    example: 'Ouvrir l’atelier PDF',
+    keywords: ['atelier pdf', 'modifier pdf', 'pdf integral', 'voir pdf', 'editeur pdf', 'pdf'],
+  },
+  {
     view: 'research',
-    label: 'Recherches Spatiales & NASA',
+    label: 'Recherches Spatiales',
     example: 'Ouvrir les recherches spatiales',
-    keywords: ['recherches', 'recherche', 'nasa', 'apod', 'fusees', 'rovers'],
+    keywords: ['recherches', 'recherche', 'fusees', 'rovers', 'exoplanetes'],
   },
   {
     view: 'astronaut',

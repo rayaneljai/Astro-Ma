@@ -11,6 +11,65 @@ import {
 import { PlanetData } from '../data/solarSystemData';
 import { SpaceResearchEntry } from '../data/spaceResearchData';
 import { EXOPLANETS_CATALOG } from '../data/exoplanetsData';
+import { CosmosInfographicEntry } from '../data/cosmosInfographicsData';
+import { GreekMythologyEntry, MYTHOLOGY_FOLDERS } from '../data/greekMythologyData';
+import { FamousAstronautInfographic } from '../data/famousAstronautsData';
+
+export interface PdfEmbeddedImage {
+  bytes: Uint8Array;
+  width: number;
+  height: number;
+}
+
+/**
+ * Loads an image URL (e.g. via /api/nasa/image-proxy or same-origin asset),
+ * normalizes it to baseline RGB JPEG via offscreen canvas so PDF 1.4 DCTDecode works universally.
+ */
+export async function loadImageAsPdfJpeg(
+  url: string,
+  maxWidth = 720,
+  quality = 0.85
+): Promise<PdfEmbeddedImage | null> {
+  if (!url || typeof document === 'undefined') return null;
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.crossOrigin = 'anonymous';
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Image load failed'));
+      el.src = url;
+    });
+    const natW = img.naturalWidth || img.width;
+    const natH = img.naturalHeight || img.height;
+    if (!natW || !natH) return null;
+
+    const scale = natW > maxWidth ? maxWidth / natW : 1;
+    const targetW = Math.max(1, Math.round(natW * scale));
+    const targetH = Math.max(1, Math.round(natH * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+
+    ctx.fillStyle = '#04070e';
+    ctx.fillRect(0, 0, targetW, targetH);
+    ctx.drawImage(img, 0, 0, targetW, targetH);
+
+    const dataUrl = canvas.toDataURL('image/jpeg', quality);
+    const base64 = dataUrl.split(',')[1];
+    if (!base64) return null;
+    const binaryStr = atob(base64);
+    const bytes = new Uint8Array(binaryStr.length);
+    for (let i = 0; i < binaryStr.length; i++) {
+      bytes[i] = binaryStr.charCodeAt(i);
+    }
+    return { bytes, width: targetW, height: targetH };
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Pure TypeScript PDF 1.4 vector generator with exact WinAnsiEncoding byte offsets.
@@ -170,7 +229,7 @@ function wrapText(text: string, maxWidthPt: number, fontSize: number, bold = fal
 
 type FontKey = 'F1' | 'F2' | 'F3'; // Regular, Bold, Mono
 
-class ObservatoryPdfBuilder {
+export class ObservatoryPdfBuilder {
   // A4 portrait in PDF points (72 dpi): 595 x 842
   readonly pageWidth = 595;
   readonly pageHeight = 842;
@@ -180,11 +239,15 @@ class ObservatoryPdfBuilder {
   readonly contentWidth = 595 - 80;
 
   private pages: string[][] = [];
+  private pageImageKeys: Array<Array<{ key: string; imgIndex: number }>> = [];
+  private currentImageKeys: Array<{ key: string; imgIndex: number }> = [];
+  private images: PdfEmbeddedImage[] = [];
   private currentCmds: string[] = [];
   private cursorY = 842 - 76;
   private docTitle: string;
   private docCategory: string;
   private generatedLabel: string;
+  private authorLabel?: string;
   private accentRgb: [number, number, number];
 
   constructor(options: {
@@ -192,10 +255,12 @@ class ObservatoryPdfBuilder {
     category: string;
     generatedLabel: string;
     accentHex?: string;
+    authorLabel?: string;
   }) {
     this.docTitle = options.title;
     this.docCategory = options.category;
     this.generatedLabel = options.generatedLabel;
+    this.authorLabel = options.authorLabel;
     this.accentRgb = hexToRgb01(options.accentHex || '#06b6d4');
     this.startNewPage(true);
   }
@@ -209,8 +274,10 @@ class ObservatoryPdfBuilder {
   private startNewPage(isFirst = false): void {
     if (this.currentCmds.length > 0) {
       this.pages.push(this.currentCmds);
+      this.pageImageKeys.push(this.currentImageKeys);
     }
     this.currentCmds = [];
+    this.currentImageKeys = [];
 
     // Header band on every page
     const [ar, ag, ab] = this.accentRgb;
@@ -236,6 +303,18 @@ class ObservatoryPdfBuilder {
         8,
         [0.75, 0.82, 0.9]
       );
+      if (this.authorLabel && this.authorLabel.trim()) {
+        const cleanAuthor = this.authorLabel.trim().slice(0, 38);
+        const authorW = estimateTextWidthPt(cleanAuthor, 7.6, false);
+        this.drawText(
+          cleanAuthor,
+          this.pageWidth - this.marginX - authorW,
+          this.pageHeight - 41,
+          'F1',
+          7.6,
+          [0.62, 0.72, 0.84]
+        );
+      }
 
       this.cursorY = this.pageHeight - 116;
     } else {
@@ -255,6 +334,43 @@ class ObservatoryPdfBuilder {
       this.drawText(shortTitle, this.marginX, this.pageHeight - 38, 'F1', 8.5, [0.85, 0.9, 0.96]);
       this.cursorY = this.pageHeight - 72;
     }
+  }
+
+  startPartDivider(
+    partLabel: string,
+    title: string,
+    subtitle: string,
+    accentHex: string
+  ): void {
+    this.accentRgb = hexToRgb01(accentHex);
+    this.docCategory = `${partLabel} · ${title}`;
+    this.startNewPage(false);
+
+    const [ar, ag, ab] = this.accentRgb;
+    const bandH = 82;
+    const yBottom = this.cursorY - bandH;
+    this.drawRect(this.marginX, yBottom, this.contentWidth, bandH, [0.05, 0.08, 0.16], [ar, ag, ab], 1.2);
+    this.drawRect(this.marginX, yBottom, 5, bandH, [ar, ag, ab]);
+
+    this.drawText(partLabel.toUpperCase(), this.marginX + 16, yBottom + bandH - 22, 'F2', 9, [ar, ag, ab]);
+    const titleLines = wrapText(title, this.contentWidth - 32, 16, true);
+    titleLines.slice(0, 1).forEach((line) => {
+      this.drawText(line, this.marginX + 16, yBottom + bandH - 46, 'F2', 16, [1, 1, 1]);
+    });
+    const subLines = wrapText(subtitle, this.contentWidth - 32, 9.2, false);
+    subLines.slice(0, 2).forEach((line, idx) => {
+      this.drawText(line, this.marginX + 16, yBottom + bandH - 64 - idx * 11, 'F1', 9.2, [0.78, 0.85, 0.94]);
+    });
+
+    this.cursorY = yBottom - 16;
+  }
+
+  newPage(): void {
+    this.startNewPage(false);
+  }
+
+  getPageCount(): number {
+    return this.pages.length + (this.currentCmds.length > 0 ? 1 : 0);
   }
 
   ensureSpace(neededHeight: number): void {
@@ -514,10 +630,63 @@ class ObservatoryPdfBuilder {
     this.cursorY -= 8;
   }
 
+  addImage(
+    img: PdfEmbeddedImage,
+    options?: { caption?: string; maxHeight?: number; maxWidth?: number; align?: 'left' | 'center' }
+  ): void {
+    const maxW = options?.maxWidth ?? this.contentWidth;
+    const maxH = options?.maxHeight ?? 230;
+    const ratio = img.width / Math.max(1, img.height);
+    let drawW = maxW;
+    let drawH = drawW / ratio;
+    if (drawH > maxH) {
+      drawH = maxH;
+      drawW = drawH * ratio;
+    }
+    const captionH = options?.caption ? 18 : 0;
+    this.ensureSpace(drawH + captionH + 14);
+
+    const align = options?.align ?? 'center';
+    const x =
+      align === 'center'
+        ? this.marginX + (this.contentWidth - drawW) / 2
+        : this.marginX;
+    const yBottom = this.cursorY - drawH;
+
+    // Subtle dark frame behind image
+    this.drawRect(x - 2, yBottom - 2, drawW + 4, drawH + 4, [0.03, 0.05, 0.1], [0.78, 0.84, 0.92], 0.7);
+
+    const imgIndex = this.images.length;
+    const key = `Im${imgIndex + 1}`;
+    this.images.push(img);
+    this.currentImageKeys.push({ key, imgIndex });
+
+    this.currentCmds.push(
+      `q ${drawW.toFixed(2)} 0 0 ${drawH.toFixed(2)} ${x.toFixed(2)} ${yBottom.toFixed(2)} cm /${key} Do Q`
+    );
+
+    this.cursorY = yBottom - 8;
+    if (options?.caption) {
+      const capLines = wrapText(options.caption, this.contentWidth, 8, false);
+      capLines.slice(0, 2).forEach((line) => {
+        const lw = estimateTextWidthPt(line, 8, false);
+        const lx =
+          align === 'center'
+            ? this.marginX + Math.max(0, (this.contentWidth - lw) / 2)
+            : this.marginX;
+        this.drawText(line, lx, this.cursorY - 8, 'F1', 8, [0.38, 0.45, 0.56]);
+        this.cursorY -= 11;
+      });
+    }
+    this.cursorY -= 8;
+  }
+
   buildBytes(): Uint8Array {
     if (this.currentCmds.length > 0) {
       this.pages.push(this.currentCmds);
+      this.pageImageKeys.push(this.currentImageKeys);
       this.currentCmds = [];
+      this.currentImageKeys = [];
     }
 
     const totalPages = this.pages.length;
@@ -546,11 +715,13 @@ class ObservatoryPdfBuilder {
     // 3: Font F1 (Helvetica + WinAnsiEncoding)
     // 4: Font F2 (Helvetica-Bold + WinAnsiEncoding)
     // 5: Font F3 (Courier + WinAnsiEncoding)
+    // 6 .. 5+images.length: JPEG Image XObjects
     // Then pairs for each page: contentStreamObj, pageObj
     const objects: Uint8Array[] = [];
     const pageObjNums: number[] = [];
 
-    const firstPageObjIdx = 6;
+    const firstImgObjIdx = 6;
+    const firstPageObjIdx = firstImgObjIdx + this.images.length;
     for (let i = 0; i < totalPages; i++) {
       pageObjNums.push(firstPageObjIdx + i * 2 + 1);
     }
@@ -577,6 +748,19 @@ class ObservatoryPdfBuilder {
       )
     );
 
+    this.images.forEach((img, idx) => {
+      const objNum = firstImgObjIdx + idx;
+      const header = asciiToBytes(
+        `${objNum} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${img.width} /Height ${img.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${img.bytes.length} >>\nstream\n`
+      );
+      const footer = asciiToBytes('\nendstream\nendobj\n');
+      const fullImgObj = new Uint8Array(header.length + img.bytes.length + footer.length);
+      fullImgObj.set(header, 0);
+      fullImgObj.set(img.bytes, header.length);
+      fullImgObj.set(footer, header.length + img.bytes.length);
+      objects.push(fullImgObj);
+    });
+
     this.pages.forEach((cmds, idx) => {
       const contentNum = firstPageObjIdx + idx * 2;
       const pageNum = contentNum + 1;
@@ -592,8 +776,14 @@ class ObservatoryPdfBuilder {
       fullContentObj.set(footer, header.length + streamBytes.length);
       objects.push(fullContentObj);
 
+      const pageImgs = this.pageImageKeys[idx] || [];
+      const xObjectDict =
+        pageImgs.length > 0
+          ? ` /XObject << ${pageImgs.map((pi) => `/${pi.key} ${firstImgObjIdx + pi.imgIndex} 0 R`).join(' ')} >>`
+          : '';
+
       const pageObj = asciiToBytes(
-        `${pageNum} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${this.pageWidth} ${this.pageHeight}] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents ${contentNum} 0 R >>\nendobj\n`
+        `${pageNum} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${this.pageWidth} ${this.pageHeight}] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >>${xObjectDict} >> /Contents ${contentNum} 0 R >>\nendobj\n`
       );
       objects.push(pageObj);
     });
@@ -630,24 +820,55 @@ class ObservatoryPdfBuilder {
   }
 }
 
-function triggerPdfDownload(bytes: Uint8Array, filename: string): void {
+export interface GeneratedPdfFile {
+  filename: string;
+  bytes: Uint8Array;
+}
+
+let activePdfCollector: GeneratedPdfFile[] | null = null;
+
+/**
+ * Intercepts synchronous PDF export calls within `fn` and returns their raw bytes
+ * instead of triggering browser downloads. Call right after any async image loading.
+ */
+export function capturePdfExports<T>(fn: () => T): {
+  files: GeneratedPdfFile[];
+  result: T;
+} {
+  const bucket: GeneratedPdfFile[] = [];
+  const previous = activePdfCollector;
+  activePdfCollector = bucket;
+  try {
+    const result = fn();
+    return { files: bucket, result };
+  } finally {
+    activePdfCollector = previous;
+  }
+}
+
+export function triggerPdfDownload(bytes: Uint8Array, filename: string): void {
+  const normalized = filename.endsWith('.pdf') ? filename : `${filename}.pdf`;
+  if (activePdfCollector) {
+    activePdfCollector.push({ filename: normalized, bytes });
+    return;
+  }
   const safeBytes = new Uint8Array(bytes.byteLength);
   safeBytes.set(bytes);
   const blob = new Blob([safeBytes.buffer], { type: 'application/pdf' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = filename.endsWith('.pdf') ? filename : `${filename}.pdf`;
+  a.download = normalized;
   a.style.display = 'none';
   document.body.appendChild(a);
   a.click();
   setTimeout(() => {
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-  }, 1500);
+  }, 15000);
 }
 
-function formatNowLabel(isEn: boolean): string {
+export function formatNowLabel(isEn: boolean): string {
   const now = new Date();
   return now.toLocaleDateString(isEn ? 'en-CA' : 'fr-CA', {
     year: 'numeric',
@@ -656,7 +877,7 @@ function formatNowLabel(isEn: boolean): string {
   });
 }
 
-function slugify(str: string): string {
+export function slugify(str: string): string {
   return str
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -1179,8 +1400,17 @@ export function exportCsaPlanetSheetPdf(options: {
   milestones: CsaMissionMilestone[];
   isEn: boolean;
   fromOfflineCache?: boolean;
+  nasaImage?: PdfEmbeddedImage | null;
+  nasaCaption?: string;
 }): string {
-  const { planet, milestones, isEn, fromOfflineCache = false } = options;
+  const {
+    planet,
+    milestones,
+    isEn,
+    fromOfflineCache = false,
+    nasaImage = null,
+    nasaCaption,
+  } = options;
   const name = isEn ? planet.name : planet.frenchName;
   const atmo = PLANET_ATMOSPHERIC_PROFILES[planet.id];
 
@@ -1196,6 +1426,15 @@ export function exportCsaPlanetSheetPdf(options: {
     generatedLabel: formatNowLabel(isEn),
     accentHex: '#dc2626',
   });
+
+  if (nasaImage) {
+    pdf.addImage(nasaImage, {
+      maxHeight: 220,
+      maxWidth: 420,
+      align: 'center',
+      caption: nasaCaption || `Image officielle NASA — ${name}`,
+    });
+  }
 
   pdf.addSectionTitle(
     isEn ? '1. Planetary Identity & CSA Overview' : '1. Identité Planétaire & Synthèse ASC',
@@ -1269,6 +1508,572 @@ export function exportCsaPlanetSheetPdf(options: {
   }
 
   const filename = `astro-ma-asc-fiche-${slugify(name)}.pdf`;
+  triggerPdfDownload(pdf.buildBytes(), filename);
+  return filename;
+}
+
+// ============================================================================
+// 4. EXPORT ANY COSMOS BODY SHEET PDF (Dwarf Planets, Moons, Stars, Comets, Galaxies)
+// ============================================================================
+export function exportCosmosBodySheetPdf(options: {
+  entry: CosmosInfographicEntry;
+  isEn: boolean;
+  milestones?: CsaMissionMilestone[];
+  fromOfflineCache?: boolean;
+  nasaImage?: PdfEmbeddedImage | null;
+  nasaCaption?: string;
+}): string {
+  const {
+    entry,
+    isEn,
+    milestones = [],
+    fromOfflineCache = false,
+    nasaImage = null,
+    nasaCaption,
+  } = options;
+  const name = isEn ? entry.nameEn : entry.name;
+  const classification = isEn ? entry.classificationEn : entry.classification;
+
+  const pdf = new ObservatoryPdfBuilder({
+    title: isEn ? `Celestial Body Dossier: ${name}` : `Fiche Astre Observatoire : ${name}`,
+    category: fromOfflineCache
+      ? isEn
+        ? `${classification} · Offline Cache`
+        : `${classification} · Cache Hors-Ligne`
+      : classification,
+    generatedLabel: formatNowLabel(isEn),
+    accentHex: entry.accentColor || '#dc2626',
+  });
+
+  if (nasaImage) {
+    pdf.addImage(nasaImage, {
+      maxHeight: 225,
+      maxWidth: 430,
+      align: 'center',
+      caption: nasaCaption || `Image officielle NASA — ${name}`,
+    });
+  }
+
+  pdf.addSectionTitle(
+    isEn ? '1. Celestial Identity & Overview' : '1. Identité Céleste & Présentation',
+    `${classification} · ${isEn ? entry.distanceLabelEn : entry.distanceLabel}`
+  );
+  pdf.addParagraph(isEn ? entry.descriptionEn : entry.description, 9.5);
+
+  pdf.addMetricGrid(
+    entry.metrics.map((m) => ({
+      label: isEn ? m.labelEn : m.label,
+      value: isEn && m.valueEn ? m.valueEn : m.value,
+      accentHex: entry.accentColor || '#dc2626',
+    })),
+    Math.min(3, Math.max(2, entry.metrics.length))
+  );
+
+  pdf.addSectionTitle(
+    isEn ? '2. Key Scientific Highlights' : '2. Points Scientifiques Marquants'
+  );
+  pdf.addBulletList(
+    isEn ? 'Observed Properties' : 'Faits & Caractéristiques Clés',
+    isEn ? entry.highlightsEn : entry.highlights,
+    entry.accentColor || '#dc2626'
+  );
+
+  if (milestones.length > 0) {
+    pdf.addSectionTitle(
+      isEn ? '3. Related CSA Space Milestones' : '3. Jalons de l’Agence spatiale canadienne'
+    );
+    pdf.addTable({
+      headers: [
+        isEn ? 'Year' : 'Année',
+        isEn ? 'Mission / Program' : 'Mission / Programme',
+        isEn ? 'Instrument' : 'Instrument',
+      ],
+      colWidths: [65, 215, 235],
+      rows: milestones.map((m) => [
+        m.year,
+        isEn ? m.titleEn : m.titleFr,
+        isEn ? m.instrumentEn : m.instrumentFr,
+      ]),
+    });
+  }
+
+  pdf.addSectionTitle(isEn ? '4. Official Reference Source' : '4. Source Officielle');
+  pdf.addParagraph(`${entry.officialSourceName} — ${entry.officialUrl}`, 8.8, [0.25, 0.35, 0.48]);
+
+  const filename = `astro-ma-fiche-${slugify(name)}.pdf`;
+  triggerPdfDownload(pdf.buildBytes(), filename);
+  return filename;
+}
+
+// ============================================================================
+// 5. EXPORT GREEK MYTHOLOGY & ASTRONOMY PDF
+// ============================================================================
+export function exportGreekMythologyPdf(options: {
+  entries: GreekMythologyEntry[];
+  title: string;
+  isEn: boolean;
+  subtitle?: string;
+}): string {
+  const { entries, title, isEn, subtitle } = options;
+  const pdf = new ObservatoryPdfBuilder({
+    title,
+    category:
+      subtitle ||
+      (isEn
+        ? 'Observatory Heritage · Greek Mythology & Astronomy'
+        : 'Patrimoine Astronomique · Mythologie Grecque'),
+    generatedLabel: formatNowLabel(isEn),
+    accentHex: '#d97706',
+  });
+
+  pdf.addSectionTitle(
+    isEn ? 'Introduction — The Greek Sky Heritage' : 'Introduction — L’Héritage Grec du Ciel'
+  );
+  pdf.addParagraph(
+    isEn
+      ? 'Ancient Greek astronomers called the planets "planētēs" (wanderers) and projected heroes, gods, beasts, and sacred legends across the constellations, moons, and phenomena of the night sky.'
+      : 'Les astronomes de la Grèce antique nommaient les planètes « planētēs » (astres errants) et ont peuplé les constellations, les lunes, le zodiaque et même le vocabulaire scientifique moderne de leurs dieux, héros et légendes.',
+    9.5
+  );
+
+  if (entries.length > 1) {
+    pdf.addTable({
+      headers: [
+        isEn ? 'Element' : 'Élément',
+        isEn ? 'Greek Origin' : 'Origine grecque',
+        isEn ? 'Folder' : 'Dossier',
+        isEn ? 'Role / Legend' : 'Rôle mythologique',
+      ],
+      colWidths: [105, 115, 105, 190],
+      rows: entries.map((e) => {
+        const folderMeta = MYTHOLOGY_FOLDERS.find((f) => f.id === e.folder);
+        return [
+          isEn ? e.celestialNameEn : e.celestialNameFr,
+          isEn ? e.greekNameEn : e.greekNameFr,
+          folderMeta ? (isEn ? folderMeta.titleEn : folderMeta.titleFr) : e.folder,
+          isEn ? e.titleRoleEn : e.titleRoleFr,
+        ];
+      }),
+    });
+  }
+
+  entries.forEach((e, idx) => {
+    const folderMeta = MYTHOLOGY_FOLDERS.find((f) => f.id === e.folder);
+    const entourageTitle = folderMeta
+      ? isEn
+        ? folderMeta.entourageLabelEn
+        : folderMeta.entourageLabelFr
+      : isEn
+      ? 'Associated Stars & Entourage'
+      : 'Éléments & Entourage Associés';
+    pdf.ensureSpace(140);
+    pdf.addSectionTitle(
+      `${idx + 1}. ${isEn ? e.celestialNameEn : e.celestialNameFr} — ${isEn ? e.greekNameEn : e.greekNameFr} (${isEn ? e.romanNameEn : e.romanNameFr})`,
+      `${folderMeta ? (isEn ? folderMeta.titleEn : folderMeta.titleFr) : ''} · ${e.orderLabel} · ${isEn ? e.titleRoleEn : e.titleRoleFr}`
+    );
+    pdf.addParagraph(isEn ? e.mythStoryEn : e.mythStoryFr, 9.2);
+    pdf.addParagraph(
+      `${isEn ? 'Why this name: ' : 'Pourquoi ce nom : '}${isEn ? e.whyThisNameEn : e.whyThisNameFr}`,
+      9,
+      [0.35, 0.25, 0.06]
+    );
+    pdf.addParagraph(
+      `${isEn ? 'Astronomical reality: ' : 'Réalité astronomique : '}${isEn ? e.astronomyFactEn : e.astronomyFactFr}`,
+      9,
+      [0.04, 0.35, 0.5]
+    );
+    pdf.addBulletList(
+      entourageTitle,
+      isEn ? e.associatedMoonsEn : e.associatedMoonsFr,
+      folderMeta?.accentHex || '#d97706'
+    );
+    pdf.addParagraph(
+      `${isEn ? 'Did you know? ' : 'Le saviez-vous ? '}${isEn ? e.funFactEn : e.funFactFr}`,
+      8.8,
+      [0.05, 0.42, 0.3]
+    );
+  });
+
+  const filename = `astro-ma-mythologie-grecque-${slugify(title)}.pdf`;
+  triggerPdfDownload(pdf.buildBytes(), filename);
+  return filename;
+}
+
+// ============================================================================
+// 6. EXPORT ASTRONAUT CAREER SECTION PDF (Single Pioneer or Everything Narrated)
+// ============================================================================
+export interface AstronautStageSummary {
+  step: string;
+  title: string;
+  badge: string;
+  desc: string;
+  details: string[];
+}
+
+export function exportSingleAstronautPdf(options: {
+  astro: FamousAstronautInfographic;
+  isEn: boolean;
+  portraitImage?: PdfEmbeddedImage | null;
+}): string {
+  const { astro, isEn, portraitImage = null } = options;
+  const pdf = new ObservatoryPdfBuilder({
+    title: `${astro.name} — ${isEn ? astro.titleEn : astro.titleFr}`,
+    category: isEn
+      ? `Astronaut Career · ${astro.agencyBadge}`
+      : `Métier d’Astronaute · ${astro.agencyBadge}`,
+    generatedLabel: formatNowLabel(isEn),
+    accentHex: astro.accentColor || '#eab308',
+  });
+
+  if (portraitImage) {
+    pdf.addImage(portraitImage, {
+      maxHeight: 220,
+      maxWidth: 220,
+      align: 'center',
+      caption: `${astro.name} (${astro.agencyBadge} · ${astro.era})`,
+    });
+  }
+
+  pdf.addSectionTitle(
+    isEn ? '1. Mission Biography & Record' : '1. Parcours & Record Historique',
+    `${isEn ? astro.roleLabelEn : astro.roleLabelFr} · ${isEn ? astro.nationalityEn : astro.nationalityFr} · ${astro.missionPrimary}`
+  );
+  pdf.addParagraph(isEn ? astro.summaryEn : astro.summaryFr, 9.5);
+  pdf.addParagraph(
+    `${isEn ? 'Historic Record: ' : 'Record historique : '}${isEn ? astro.recordEn : astro.recordFr}`,
+    9.2,
+    [0.55, 0.34, 0.02]
+  );
+
+  pdf.addMetricGrid(
+    astro.infographicStats.map((st) => ({
+      label: isEn ? st.labelEn : st.labelFr,
+      value: isEn ? st.valueEn : st.valueFr,
+      accentHex: astro.accentColor || '#eab308',
+    })),
+    Math.min(4, Math.max(2, astro.infographicStats.length))
+  );
+
+  pdf.addSectionTitle(
+    isEn ? '2. Spacecraft & Equipment' : '2. Vaisseau & Équipement de Vol'
+  );
+  pdf.addParagraph(isEn ? astro.equipmentEn : astro.equipmentFr, 9.2);
+
+  pdf.addSectionTitle(
+    isEn ? '3. Chronology & Career Milestones' : '3. Chronologie & Faits Marquants'
+  );
+  pdf.addBulletList(
+    isEn ? 'Key Dates' : 'Dates Clés',
+    (isEn ? astro.milestonesEn : astro.milestonesFr).map((m) => `${m.date} — ${m.event}`),
+    astro.accentColor || '#eab308'
+  );
+
+  pdf.addSectionTitle(isEn ? '4. Famous Quote' : '4. Citation Célèbre');
+  pdf.addParagraph(`« ${isEn ? astro.quoteEn : astro.quoteFr} »`, 9.5, [0.22, 0.25, 0.35]);
+
+  const filename = `astro-ma-astronaute-${slugify(astro.name)}.pdf`;
+  triggerPdfDownload(pdf.buildBytes(), filename);
+  return filename;
+}
+
+export function exportAstronautCompletePdf(options: {
+  heroTitle: string;
+  heroIntro: string;
+  stages: AstronautStageSummary[];
+  personalities: FamousAstronautInfographic[];
+  isEn: boolean;
+}): string {
+  const { heroTitle, heroIntro, stages, personalities, isEn } = options;
+  const pdf = new ObservatoryPdfBuilder({
+    title: isEn
+      ? `Complete Guide: ${heroTitle}`
+      : `Dossier Complet : ${heroTitle}`,
+    category: isEn
+      ? 'Observatory · Human Spaceflight & Astronaut Career'
+      : 'Observatoire Astro-Ma · Métier d’Astronaute',
+    generatedLabel: formatNowLabel(isEn),
+    accentHex: '#d97706',
+  });
+
+  pdf.addSectionTitle(
+    isEn ? '1. Overview — Becoming an Astronaut' : '1. Introduction — Devenir Astronaute'
+  );
+  pdf.addParagraph(heroIntro, 9.5);
+
+  pdf.addSectionTitle(
+    isEn
+      ? '2. The 4 Stages: Selection, Training, ISS & Future Missions'
+      : '2. Les 4 Grandes Étapes : Sélection, Entraînement, ISS & Futur'
+  );
+  stages.forEach((stage) => {
+    pdf.ensureSpace(90);
+    pdf.addBulletList(
+      `Étape ${stage.step} — ${stage.title} (${stage.badge})`,
+      [stage.desc, ...stage.details],
+      '#d97706'
+    );
+  });
+
+  pdf.addSectionTitle(
+    isEn
+      ? '3. Radiation Protection & Space Medicine'
+      : '3. Protection contre les Radiations & Santé Spatiale'
+  );
+  pdf.addParagraph(
+    isEn
+      ? 'Outside Earth’s magnetosphere and ozone layer, astronauts face solar ultraviolet (UV) radiation, solar particle events (SPE), and galactic cosmic rays (GCR). Protection relies on spacecraft shielding (hydrogen-rich polyethylene and water walls), storm shelters during solar flares, UV-filtered gold visors during EVAs, real-time dosimetry, and continuous NOAA/NASA DONKI space-weather monitoring.'
+      : 'Hors du bouclier magnétique et de la couche d’ozone terrestres, les astronautes sont exposés aux rayons ultraviolets (UV), aux éruptions de particules solaires (SPE) et aux rayons cosmiques galactiques (GCR). La protection repose sur les blindages (polyéthylène riche en hydrogène, réservoirs d’eau), des abris anti-tempêtes solaires, les visières dorées anti-UV en sortie extravéhiculaire, des dosimètres personnels et le suivi temps réel NOAA/NASA DONKI.',
+    9.2
+  );
+
+  pdf.addSectionTitle(
+    isEn
+      ? '4. Iconic Astronauts & Ground Control Pioneers'
+      : '4. Pionniers de l’Espace & Équipes au Sol'
+  );
+  personalities.forEach((p, idx) => {
+    pdf.ensureSpace(125);
+    pdf.addSectionTitle(
+      `4.${idx + 1}. ${p.name} (${p.agencyBadge} · ${p.era})`,
+      `${isEn ? p.roleLabelEn : p.roleLabelFr} · ${p.missionPrimary} · ${isEn ? p.titleEn : p.titleFr}`
+    );
+    pdf.addParagraph(isEn ? p.summaryEn : p.summaryFr, 9);
+    pdf.addMetricGrid(
+      p.infographicStats.map((st) => ({
+        label: isEn ? st.labelEn : st.labelFr,
+        value: isEn ? st.valueEn : st.valueFr,
+        accentHex: p.accentColor || '#d97706',
+      })),
+      Math.min(4, Math.max(2, p.infographicStats.length))
+    );
+    pdf.addBulletList(
+      isEn ? 'Chronology & Milestones' : 'Chronologie & Faits Marquants',
+      (isEn ? p.milestonesEn : p.milestonesFr).map((m) => `${m.date} — ${m.event}`),
+      p.accentColor || '#d97706'
+    );
+    pdf.addParagraph(
+      `${isEn ? 'Equipment: ' : 'Équipement : '}${isEn ? p.equipmentEn : p.equipmentFr} | ${isEn ? 'Record: ' : 'Record : '}${isEn ? p.recordEn : p.recordFr}`,
+      8.6,
+      [0.3, 0.35, 0.45]
+    );
+    pdf.addParagraph(`« ${isEn ? p.quoteEn : p.quoteFr} »`, 8.8, [0.42, 0.28, 0.04]);
+  });
+
+  const filename = isEn
+    ? 'astro-ma-astronaut-career-complete.pdf'
+    : 'astro-ma-metier-astronaute-complet.pdf';
+  triggerPdfDownload(pdf.buildBytes(), filename);
+  return filename;
+}
+
+// ============================================================================
+// 7. EXPORT PLANETARY INTERNAL STRUCTURE PDF (Single Body or All 10 Bodies)
+// ============================================================================
+export interface StructureLayerPdfInput {
+  name: string;
+  depthKm: string;
+  thicknessKm: number;
+  temperature: string;
+  composition: string;
+  description: string;
+}
+
+export interface StructureBodyPdfInput {
+  id: string;
+  name: string;
+  category: string;
+  radiusKm: number;
+  massEarth: string;
+  centerTemp: string;
+  centerPressure: string;
+  magneticField: string;
+  keyFeature: string;
+  layers: StructureLayerPdfInput[];
+}
+
+export function appendGeophysicsIntro(pdf: ObservatoryPdfBuilder, isEn: boolean): void {
+  pdf.addSectionTitle(
+    isEn
+      ? 'Introduction — Geophysics & Planetary Differentiation'
+      : 'Introduction — Géophysique & Différenciation Planétaire'
+  );
+  pdf.addParagraph(
+    isEn
+      ? '4.5 billion years ago, accretion and proto-planetary collisions melted the young worlds of the Solar System. Under gravity, dense metals (iron, nickel, cobalt) sank to form hot cores while lighter silicates rose to crystallize into mantles and crusts — a process called planetary differentiation.'
+      : 'Il y a 4,5 milliards d’années, l’accrétion de poussières et de protoplanètes a engendré une fusion thermique quasi-totale. Sous l’effet de la gravité, les métaux denses (fer, nickel, cobalt) ont sombré au centre pour former des noyaux incandescents, tandis que les silicates plus légers ont flotté pour cristalliser en manteaux et croûtes superficielles : c’est la différenciation planétaire.',
+    9.2
+  );
+  pdf.addBulletList(
+    isEn ? 'Three Major Structural Families' : 'Trois Grandes Familles Structurales',
+    isEn
+      ? [
+          'Terrestrial Worlds: Iron-nickel metallic core (often generating a magnetic dynamo), silicate mantle with slow convection, and thin rocky crust.',
+          'Gas Giants: Compressed rock-metal core surrounded by liquid metallic hydrogen (superconducting dynamo) and a thick H2/He atmosphere.',
+          'Ice Giants & Dwarf Planets: Supercritical fluid mantles of water, ammonia, and methane (potential diamond rain), plus subsurface oceans under icy crusts.',
+        ]
+      : [
+          'Mondes Telluriques : noyau métallique fer-nickel (souvent générateur d’un champ magnétique), manteau silicaté convectif et fine croûte rocheuse.',
+          'Géantes Gazeuses : cœur roches/métaux comprimé, immense manteau d’hydrogène métallique liquide supraconducteur et épaisse atmosphère H2/He.',
+          'Géantes de Glaces & Naines : manteaux fluides supercritiques d’eau, ammoniac et méthane (pluies de diamants possibles) et océans subglaciaires.',
+        ],
+    '#9333ea'
+  );
+  pdf.addParagraph(
+    isEn
+      ? 'Key geophysical probes: InSight (SEIS seismometer on Mars), Apollo 11–16 (lunar seismic network), Juno (Jupiter gravimetry), Cassini (Saturn magnetometry), New Horizons (Pluto geology).'
+      : 'Missions & sondages clés : InSight (sismomètre SEIS sur Mars), Apollo 11-16 (réseau sismique lunaire), Juno (gravimétrie jovienne), Cassini (magnétométrie saturnienne), New Horizons (survol géologique de Pluton).',
+    8.6,
+    [0.32, 0.24, 0.48]
+  );
+}
+
+export function exportBodyStructurePdf(options: {
+  body: StructureBodyPdfInput;
+  isEn: boolean;
+}): string {
+  const { body, isEn } = options;
+  const pdf = new ObservatoryPdfBuilder({
+    title: isEn
+      ? `Internal Structure: ${body.name}`
+      : `Structure Interne : ${body.name}`,
+    category: isEn
+      ? `3D Cutaway & Geophysics · ${body.category}`
+      : `Écorché 3D & Géophysique · ${body.category}`,
+    generatedLabel: formatNowLabel(isEn),
+    accentHex: '#9333ea',
+  });
+
+  appendGeophysicsIntro(pdf, isEn);
+
+  pdf.addSectionTitle(
+    isEn ? `Geophysical Profile — ${body.name}` : `Profil Géophysique — ${body.name}`,
+    body.category
+  );
+  pdf.addMetricGrid(
+    [
+      {
+        label: isEn ? 'Mean Radius' : 'Rayon moyen',
+        value: `${body.radiusKm.toLocaleString(isEn ? 'en-US' : 'fr-FR')} km`,
+        accentHex: '#9333ea',
+      },
+      {
+        label: isEn ? 'Mass' : 'Masse',
+        value: body.massEarth,
+        accentHex: '#9333ea',
+      },
+      {
+        label: isEn ? 'Core Temperature' : 'Temp. centrale',
+        value: body.centerTemp,
+        accentHex: '#9333ea',
+      },
+      {
+        label: isEn ? 'Core Pressure' : 'Pression centrale',
+        value: body.centerPressure,
+        accentHex: '#9333ea',
+      },
+    ],
+    4
+  );
+  pdf.addParagraph(
+    `${isEn ? 'Magnetic Field: ' : 'Champ magnétique : '}${body.magneticField}. ${isEn ? 'Key Feature: ' : 'Particularité clé : '}${body.keyFeature}`,
+    9.2
+  );
+
+  pdf.addSectionTitle(
+    isEn
+      ? `Internal Layers Breakdown (${body.layers.length} layers)`
+      : `Détail des Couches Internes (${body.layers.length} couches)`
+  );
+  pdf.addTable({
+    headers: [
+      isEn ? 'Layer' : 'Couche',
+      isEn ? 'Depth & Thick.' : 'Profondeur',
+      isEn ? 'Temp.' : 'Temp.',
+      isEn ? 'Composition & Role' : 'Composition & Rôle',
+    ],
+    colWidths: [105, 95, 75, 240],
+    rows: body.layers.map((l) => [
+      l.name,
+      `${l.depthKm} (~${l.thicknessKm.toLocaleString('fr-FR')} km)`,
+      l.temperature,
+      `${l.composition}. ${l.description}`,
+    ]),
+  });
+
+  const filename = `astro-ma-structure-${slugify(body.name)}.pdf`;
+  triggerPdfDownload(pdf.buildBytes(), filename);
+  return filename;
+}
+
+export function exportAllStructuresPdf(options: {
+  bodies: StructureBodyPdfInput[];
+  isEn: boolean;
+}): string {
+  const { bodies, isEn } = options;
+  const pdf = new ObservatoryPdfBuilder({
+    title: isEn
+      ? 'Complete Internal Structures Dossier (10 Worlds)'
+      : 'Dossier Complet des Structures Planétaires (10 Astres)',
+    category: isEn
+      ? 'Observatory Astro-Ma · Planetary Geophysics'
+      : 'Observatoire Astro-Ma · Géophysique Planétaire',
+    generatedLabel: formatNowLabel(isEn),
+    accentHex: '#9333ea',
+  });
+
+  appendGeophysicsIntro(pdf, isEn);
+
+  pdf.addSectionTitle(
+    isEn ? 'Summary Matrix (10 Celestial Bodies)' : 'Tableau Comparatif Global (10 Astres)'
+  );
+  pdf.addTable({
+    headers: [
+      isEn ? 'World' : 'Astre',
+      isEn ? 'Category' : 'Catégorie',
+      isEn ? 'Radius' : 'Rayon',
+      isEn ? 'Core Temp.' : 'Temp. cœur',
+      isEn ? 'Layers' : 'Couches',
+    ],
+    colWidths: [95, 115, 85, 130, 90],
+    rows: bodies.map((b) => [
+      b.name,
+      b.category,
+      `${b.radiusKm.toLocaleString('fr-FR')} km`,
+      b.centerTemp,
+      String(b.layers.length),
+    ]),
+  });
+
+  bodies.forEach((body, idx) => {
+    pdf.ensureSpace(150);
+    pdf.addSectionTitle(
+      `${idx + 1}. ${body.name} (${body.category})`,
+      `${isEn ? 'Radius' : 'Rayon'} ${body.radiusKm.toLocaleString('fr-FR')} km · ${body.massEarth} · ${body.centerPressure}`
+    );
+    pdf.addParagraph(
+      `${body.keyFeature} ${isEn ? 'Magnetic field: ' : 'Champ magnétique : '}${body.magneticField}.`,
+      9
+    );
+    pdf.addTable({
+      headers: [
+        isEn ? 'Layer' : 'Couche',
+        isEn ? 'Depth' : 'Profondeur',
+        isEn ? 'Temp.' : 'Temp.',
+        isEn ? 'Composition & Role' : 'Composition & Rôle',
+      ],
+      colWidths: [105, 95, 75, 240],
+      rows: body.layers.map((l) => [
+        l.name,
+        l.depthKm,
+        l.temperature,
+        `${l.composition}. ${l.description}`,
+      ]),
+    });
+  });
+
+  const filename = isEn
+    ? 'astro-ma-structures-complete-10-worlds.pdf'
+    : 'astro-ma-structures-complet-10-astres.pdf';
   triggerPdfDownload(pdf.buildBytes(), filename);
   return filename;
 }

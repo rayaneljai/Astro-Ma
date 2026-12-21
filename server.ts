@@ -785,6 +785,23 @@ async function startServer() {
         hmr: disableHmr ? false : true,
         ws: disableHmr ? false : { server },
       },
+      plugins: disableHmr
+        ? [
+            {
+              name: 'disable-vite-hmr-client-connect',
+              enforce: 'post',
+              transform(code, id) {
+                const cleanId = id.split('?')[0].replace(/\\/g, '/');
+                if (cleanId.endsWith('/vite/dist/client/client.mjs')) {
+                  return code.replace(
+                    /transport\.connect\(\s*createHMRHandler\(\s*handleMessage\s*\)\s*\);?/,
+                    '/* HMR WebSocket disabled via DISABLE_HMR=true */'
+                  );
+                }
+              },
+            },
+          ]
+        : [],
       appType: 'spa',
     });
     app.use(vite.middlewares);

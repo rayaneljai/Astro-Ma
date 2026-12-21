@@ -18,14 +18,12 @@ import {
   X,
   Maximize2,
   FlaskConical,
-  Radio,
   Calendar,
   Gauge,
   CalendarClock,
   Orbit,
   FileDown,
 } from 'lucide-react';
-import { NasaLiveFeedPanel, ApodItem } from './NasaLiveFeedPanel';
 import { AstronomicalCalendarPanel } from './AstronomicalCalendarPanel';
 import { SpaceJumpCalculatorPanel } from './SpaceJumpCalculatorPanel';
 import { SolarWeatherForecastWidget } from './SolarWeatherForecastWidget';
@@ -123,9 +121,8 @@ export const SpaceResearchModal: React.FC<SpaceResearchModalProps> = ({
   const { user, researchBookmarks, toggleResearchBookmark, openAuthModal } = useAuth();
 
   const [activeSection, setActiveSection] = useState<
-    'dossiers' | 'nasa-live' | 'events-calendar' | 'exoplanets' | 'historical-orbits' | 'space-jump'
+    'dossiers' | 'events-calendar' | 'exoplanets' | 'historical-orbits' | 'space-jump'
   >('dossiers');
-  const [latestApodPreview, setLatestApodPreview] = useState<ApodItem | null>(null);
   const [activeCategory, setActiveCategory] = useState<'all' | 'saved' | ResearchCategory>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | ResearchStatus>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -141,23 +138,6 @@ export const SpaceResearchModal: React.FC<SpaceResearchModalProps> = ({
   const [pdfReportNotes, setPdfReportNotes] = useState<string>('');
   const [pdfIncludeExoplanets, setPdfIncludeExoplanets] = useState<boolean>(true);
   const [pdfReportSuccess, setPdfReportSuccess] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    fetch('/api/nasa/apod?days=1')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((json) => {
-        if (!cancelled && json?.featured) {
-          setLatestApodPreview(json.featured);
-        }
-      })
-      .catch(() => {
-        // non-blocking preview
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   const {
     isSupported: isSpeechSupported,
@@ -396,24 +376,6 @@ export const SpaceResearchModal: React.FC<SpaceResearchModalProps> = ({
             type="button"
             onClick={() => {
               soundEngine.playClickSound();
-              setActiveSection('nasa-live');
-            }}
-            className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-orbitron font-semibold cursor-pointer whitespace-nowrap shrink-0 ${
-              activeSection === 'nasa-live'
-                ? 'bg-cyan-600 text-white'
-                : isLight
-                ? 'text-slate-600 hover:text-slate-900'
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            <Radio className="w-3.5 h-3.5" />
-            <span>Actualités &amp; APOD NASA</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              soundEngine.playClickSound();
               setActiveSection('events-calendar');
             }}
             className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-orbitron font-semibold cursor-pointer whitespace-nowrap shrink-0 ${
@@ -446,42 +408,12 @@ export const SpaceResearchModal: React.FC<SpaceResearchModalProps> = ({
             <span>Calculateur de Saut Spatial</span>
           </button>
         </div>
-
-        {activeSection === 'dossiers' && latestApodPreview && (
-          <button
-            type="button"
-            onClick={() => {
-              soundEngine.playClickSound();
-              setActiveSection('nasa-live');
-            }}
-            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs transition-colors cursor-pointer max-w-full ${
-              isLight
-                ? 'bg-white border-slate-200 text-slate-700 hover:border-cyan-500'
-                : 'bg-[#0b101d] border-slate-800 text-slate-300 hover:border-cyan-500/70'
-            }`}
-          >
-            <span className="font-mono text-emerald-400 whitespace-nowrap shrink-0">
-              ● APOD {latestApodPreview.date}
-            </span>
-            <span className="truncate max-w-[240px] sm:max-w-xs font-medium">
-              {latestApodPreview.title}
-            </span>
-            <span className="text-cyan-400 font-semibold whitespace-nowrap shrink-0">
-              Ouvrir le flux →
-            </span>
-          </button>
-        )}
       </div>
 
       {/* Live Solar Weather Forecast Widget */}
       <SolarWeatherForecastWidget isLight={isLight} isEn={isEn} />
 
-      {activeSection === 'nasa-live' ? (
-        <NasaLiveFeedPanel
-          isLight={isLight}
-          onFeaturedApodLoaded={(apod) => setLatestApodPreview(apod)}
-        />
-      ) : activeSection === 'exoplanets' ? (
+      {activeSection === 'exoplanets' ? (
         <ExoplanetHubPanel isLight={isLight} isEn={isEn} />
       ) : activeSection === 'historical-orbits' ? (
         <HistoricalOrbitCalculatorPanel

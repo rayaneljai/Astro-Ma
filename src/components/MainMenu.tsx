@@ -18,9 +18,18 @@ import {
   CalendarClock,
   Rocket,
   Camera,
-  Scale
+  Scale,
+  ScrollText,
+  FileDown,
+  Check,
+  Loader2,
+  Edit3,
 } from 'lucide-react';
 import { soundEngine } from '../utils/audio';
+import {
+  exportCompleteEncyclopediaPdf,
+  CompletePdfProgress,
+} from '../utils/exportCompleteBookPdf';
 import { useSettings } from '../context/SettingsContext';
 import { AstronomyStatsWidgets } from './AstronomyStatsWidgets';
 import { AstronomicalAlertsBanner } from './AstronomicalAlertsBanner';
@@ -48,7 +57,10 @@ export type ActiveView =
   | 'rocket-tour'
   | 'satellites'
   | 'ar-constellations'
-  | 'comparison';
+  | 'comparison'
+  | 'nasa-news'
+  | 'mythology'
+  | 'pdf-studio';
 
 interface MainMenuProps {
   onNavigate: (view: ActiveView) => void;
@@ -66,10 +78,52 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   const { effectiveTheme, language, t } = useSettings();
   const isLight = effectiveTheme === 'light';
 
+  const [pdfAllBusy, setPdfAllBusy] = React.useState(false);
+  const [pdfAllProgress, setPdfAllProgress] = React.useState<CompletePdfProgress | null>(null);
+  const [pdfAllDone, setPdfAllDone] = React.useState(false);
+  const [pdfAllError, setPdfAllError] = React.useState<string | null>(null);
+
+  const handleExportCompletePdf = async () => {
+    if (pdfAllBusy) return;
+    soundEngine.playClickSound();
+    setPdfAllBusy(true);
+    setPdfAllError(null);
+    setPdfAllDone(false);
+    setPdfAllProgress({
+      done: 0,
+      total: 1,
+      label: language === 'en' ? 'Preparing...' : 'Préparation...',
+    });
+    try {
+      await exportCompleteEncyclopediaPdf({
+        isEn: language === 'en',
+        onProgress: (progress) => setPdfAllProgress(progress),
+      });
+      setPdfAllDone(true);
+      setTimeout(() => setPdfAllDone(false), 4500);
+    } catch (err) {
+      console.error('Complete PDF export failed:', err);
+      setPdfAllError(
+        language === 'en'
+          ? 'PDF export failed. Please retry.'
+          : 'Échec de l’export PDF. Veuillez réessayer.'
+      );
+      setTimeout(() => setPdfAllError(null), 4000);
+    } finally {
+      setPdfAllBusy(false);
+      setPdfAllProgress(null);
+    }
+  };
+
+  const pdfAllPercent =
+    pdfAllProgress && pdfAllProgress.total > 0
+      ? Math.min(100, Math.round((pdfAllProgress.done / pdfAllProgress.total) * 100))
+      : 0;
+
   return (
     <div className="w-full flex-1 flex flex-col justify-between max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 z-20 hide-in-astrophoto">
       
-      {/* Intro badge */}
+      {/* Intro badge & Single Complete PDF Export button */}
       <div className="flex flex-wrap items-center justify-center gap-3 mb-2">
         <div className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-full border text-xs backdrop-blur-md shadow-lg transition-colors ${
           isLight 
@@ -79,6 +133,88 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           <Radio className="w-3.5 h-3.5 text-cyan-400" />
           <span className="font-medium tracking-wide">{t('menuBadge')}</span>
         </div>
+
+        <button
+          type="button"
+          disabled={pdfAllBusy}
+          onClick={() => void handleExportCompletePdf()}
+          className={`relative overflow-hidden inline-flex items-center gap-2 px-4 py-1.5 rounded-full border text-xs font-orbitron font-bold tracking-wide transition-all cursor-pointer shadow-lg backdrop-blur-md whitespace-nowrap disabled:cursor-wait ${
+            pdfAllDone
+              ? 'bg-emerald-600 border-emerald-400 text-white shadow-emerald-500/30'
+              : pdfAllError
+              ? 'bg-rose-600 border-rose-400 text-white'
+              : isLight
+              ? 'bg-gradient-to-r from-cyan-600 to-indigo-600 hover:from-cyan-500 hover:to-indigo-500 border-cyan-500 text-white'
+              : 'bg-gradient-to-r from-cyan-950/90 to-indigo-950/90 hover:from-cyan-900/90 hover:to-indigo-900/90 border-cyan-400/70 hover:border-cyan-300 text-cyan-100 hover:text-white'
+          }`}
+          title={
+            language === 'en'
+              ? 'Download ONE single unabridged PDF document uniting every sheet in Astro-Ma'
+              : 'Télécharger UN SEUL document PDF intégral réunissant toutes les fiches sans rien abréger'
+          }
+        >
+          {pdfAllBusy && (
+            <span
+              className="absolute inset-y-0 left-0 bg-cyan-500/30 transition-all duration-150 pointer-events-none"
+              style={{ width: `${pdfAllPercent}%` }}
+            />
+          )}
+          <span className="relative z-10 inline-flex items-center gap-2">
+            {pdfAllBusy ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-cyan-300" />
+                <span>
+                  {language === 'en'
+                    ? `Building PDF ${pdfAllProgress?.done ?? 0}/${pdfAllProgress?.total ?? 0}`
+                    : `Création du PDF ${pdfAllProgress?.done ?? 0}/${pdfAllProgress?.total ?? 0}`}
+                </span>
+              </>
+            ) : pdfAllDone ? (
+              <>
+                <Check className="w-3.5 h-3.5" />
+                <span>
+                  {language === 'en'
+                    ? 'Complete PDF Downloaded!'
+                    : 'PDF intégral téléchargé !'}
+                </span>
+              </>
+            ) : pdfAllError ? (
+              <span>{pdfAllError}</span>
+            ) : (
+              <>
+                <FileDown className="w-3.5 h-3.5 text-cyan-300" />
+                <span>
+                  {language === 'en'
+                    ? 'Download All Sheets (1 Full PDF)'
+                    : 'Tout télécharger (1 PDF intégral)'}
+                </span>
+              </>
+            )}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            soundEngine.playClickSound();
+            onNavigate('pdf-studio');
+          }}
+          className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-full border text-xs font-orbitron font-bold tracking-wide transition-all cursor-pointer shadow-lg backdrop-blur-md whitespace-nowrap ${
+            isLight
+              ? 'bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 border-amber-400 text-white'
+              : 'bg-gradient-to-r from-amber-950/90 to-orange-950/90 hover:from-amber-900/90 hover:to-orange-900/90 border-amber-400/70 hover:border-amber-300 text-amber-100 hover:text-white'
+          }`}
+          title={
+            language === 'en'
+              ? 'Open the Complete PDF Studio to read, edit, preview, and download'
+              : 'Ouvrir l’Atelier PDF Intégral pour lire, modifier, prévisualiser et télécharger'
+          }
+        >
+          <Edit3 className="w-3.5 h-3.5 text-amber-300" />
+          <span>
+            {language === 'en' ? 'View & Edit PDF' : 'Voir & Modifier le PDF'}
+          </span>
+        </button>
       </div>
 
       {/* Real-time Solar Flare & Telecom Impact Notification (NASA DONKI / NOAA) */}
@@ -91,7 +227,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
       <AstronomyStatsWidgets />
 
       {/* NASA Astronomy Picture of the Day (Image du Jour) */}
-      <MenuApodWidget onOpenResearch={() => onNavigate('research')} />
+      <MenuApodWidget onOpenResearch={() => onNavigate('nasa-news')} />
 
       {/* Interactive Daily Mission Briefing (Auto-logs completed tasks to Logbook) */}
       <MissionBriefing
@@ -468,6 +604,151 @@ export const MainMenu: React.FC<MainMenuProps> = ({
               <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
             </div>
           </div>
+        </div>
+      </div>
+
+      {/* Dedicated Sections Row: Actualités & APOD NASA + L'astronomie liée à la mythologie grecque */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5 mb-4">
+        {/* Actualités & APOD NASA */}
+        <div
+          onClick={() => {
+            soundEngine.playClickSound();
+            onNavigate('nasa-news');
+          }}
+          onMouseEnter={() => soundEngine.playHoverSound()}
+          className={`p-4 sm:p-5 rounded-3xl border-2 transition-all duration-300 cursor-pointer shadow-xl backdrop-blur-md flex flex-col justify-between gap-3 group transform hover:-translate-y-1 ${
+            isLight
+              ? 'bg-gradient-to-r from-indigo-50 via-white to-sky-50 border-indigo-400/80 hover:border-indigo-500'
+              : 'bg-gradient-to-r from-[#0b1029]/95 via-[#10183c]/90 to-[#071127]/95 border-indigo-500/55 hover:border-indigo-400'
+          }`}
+        >
+          <div className="flex items-start gap-3.5">
+            <div className="w-12 h-12 rounded-2xl bg-indigo-950/90 border-2 border-indigo-400 flex items-center justify-center text-indigo-300 shadow-[0_0_20px_rgba(99,102,241,0.45)] group-hover:scale-105 transition-transform shrink-0 mt-0.5">
+              <Radio className="w-6 h-6 text-indigo-300" />
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2 text-[11px] font-orbitron">
+                <span className="font-bold tracking-widest text-indigo-400 uppercase">
+                  {language === 'en' ? 'Dedicated Feed' : 'Section Dédiée'}
+                </span>
+                <span aria-hidden="true" className="text-slate-500">·</span>
+                <span className="font-mono font-semibold text-emerald-400">
+                  {language === 'en' ? 'NASA Live' : 'Direct NASA'}
+                </span>
+              </div>
+              <h3 className={`text-base sm:text-lg font-black font-orbitron ${isLight ? 'text-slate-900' : 'text-white'}`}>
+                {language === 'en' ? 'NASA News & APOD' : 'Actualités & APOD NASA'}
+              </h3>
+              <p className={`text-xs mt-0.5 leading-relaxed ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
+                {language === 'en'
+                  ? 'Daily Astronomy Picture of the Day, live James Webb / Mars / Artemis news, and official NASA media library.'
+                  : 'Image astronomique du jour (APOD), dépêches James Webb, Mars et Artemis et médiathèque officielle de la NASA.'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between pt-2 border-t border-indigo-900/30">
+            <span className="text-[11px] font-mono text-indigo-400">APOD · News · Médiathèque</span>
+            <div className="flex items-center gap-1.5 text-xs font-orbitron font-bold text-indigo-400 group-hover:text-indigo-300 whitespace-nowrap">
+              <span>{language === 'en' ? 'Open NASA Feed' : 'Ouvrir les actualités'}</span>
+              <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+            </div>
+          </div>
+        </div>
+
+        {/* L'astronomie liée à la mythologie grecque */}
+        <div
+          onClick={() => {
+            soundEngine.playClickSound();
+            onNavigate('mythology');
+          }}
+          onMouseEnter={() => soundEngine.playHoverSound()}
+          className={`p-4 sm:p-5 rounded-3xl border-2 transition-all duration-300 cursor-pointer shadow-xl backdrop-blur-md flex flex-col justify-between gap-3 group transform hover:-translate-y-1 ${
+            isLight
+              ? 'bg-gradient-to-r from-amber-50 via-white to-orange-50 border-amber-400/80 hover:border-amber-500'
+              : 'bg-gradient-to-r from-[#211505]/95 via-[#2b1a07]/90 to-[#140d05]/95 border-amber-500/55 hover:border-amber-400'
+          }`}
+        >
+          <div className="flex items-start gap-3.5">
+            <div className="w-12 h-12 rounded-2xl bg-amber-950/90 border-2 border-amber-400 flex items-center justify-center text-amber-300 shadow-[0_0_20px_rgba(245,158,11,0.45)] group-hover:scale-105 transition-transform shrink-0 mt-0.5">
+              <ScrollText className="w-6 h-6 text-amber-300" />
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2 text-[11px] font-orbitron">
+                <span className="font-bold tracking-widest text-amber-400 uppercase">
+                  {language === 'en' ? 'Ancient Heritage' : 'Histoire & Légendes'}
+                </span>
+                <span aria-hidden="true" className="text-slate-500">·</span>
+                <span className="font-mono font-semibold text-orange-400">
+                  {language === 'en' ? '6 Folders · 56 Sheets' : '6 Dossiers · 56 Fiches'}
+                </span>
+              </div>
+              <h3 className={`text-base sm:text-lg font-black font-orbitron ${isLight ? 'text-slate-900' : 'text-white'}`}>
+                {language === 'en'
+                  ? 'Astronomy & Greek Mythology'
+                  : 'L’astronomie liée à la mythologie grecque'}
+              </h3>
+              <p className={`text-xs mt-0.5 leading-relaxed ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
+                {language === 'en'
+                  ? 'Planets, dwarf planets, major moons, 12 constellations, all 12 Zodiac signs, Pleiades, eclipses & Greek sky words.'
+                  : 'Planètes (Hermès, Zeus…), naines & astéroïdes, grandes lunes, constellations, Zodiaque, Pléiades, éclipses et vocabulaire grec.'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between pt-2 border-t border-amber-900/30">
+            <span className="text-[11px] font-mono text-amber-400">Planètes · Constellations · Zodiaque · Lunes</span>
+            <div className="flex items-center gap-1.5 text-xs font-orbitron font-bold text-amber-400 group-hover:text-amber-300 whitespace-nowrap">
+              <span>{language === 'en' ? 'Explore Myths' : 'Explorer les mythes'}</span>
+              <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Dedicated Full-Width Banner: Atelier PDF Intégral (Lire, Modifier & Télécharger) */}
+      <div
+        onClick={() => {
+          soundEngine.playClickSound();
+          onNavigate('pdf-studio');
+        }}
+        onMouseEnter={() => soundEngine.playHoverSound()}
+        className={`p-4 sm:p-5 rounded-3xl border-2 transition-all duration-300 cursor-pointer shadow-xl backdrop-blur-md flex flex-col sm:flex-row sm:items-center justify-between gap-4 group transform hover:-translate-y-0.5 mb-4 ${
+          isLight
+            ? 'bg-gradient-to-r from-cyan-50 via-white to-indigo-50 border-cyan-400/85 hover:border-cyan-500'
+            : 'bg-gradient-to-r from-[#07182b]/95 via-[#0f172a]/92 to-[#171238]/95 border-cyan-500/60 hover:border-cyan-400 glow-cyan'
+        }`}
+      >
+        <div className="flex items-start sm:items-center gap-3.5">
+          <div className="w-12 h-12 rounded-2xl bg-cyan-950/90 border-2 border-cyan-400 flex items-center justify-center text-cyan-300 shadow-[0_0_20px_rgba(6,182,212,0.45)] group-hover:scale-105 transition-transform shrink-0">
+            <Edit3 className="w-6 h-6 text-cyan-300" />
+          </div>
+          <div>
+            <div className="flex flex-wrap items-center gap-2 text-[11px] font-orbitron">
+              <span className="font-bold tracking-widest text-cyan-400 uppercase">
+                {language === 'en' ? 'Dedicated Studio' : 'Section Dédiée'}
+              </span>
+              <span aria-hidden="true" className="text-slate-500">·</span>
+              <span className="font-mono font-semibold text-emerald-400">
+                {language === 'en' ? 'Read · Edit · Download' : 'Lire · Modifier · Télécharger'}
+              </span>
+            </div>
+            <h3 className={`text-base sm:text-lg font-black font-orbitron ${isLight ? 'text-slate-900' : 'text-white'}`}>
+              {language === 'en'
+                ? 'Complete PDF Studio (Unabridged Encyclopedia)'
+                : 'Atelier PDF Intégral (Lire, Modifier & Télécharger)'}
+            </h3>
+            <p className={`text-xs mt-0.5 leading-relaxed ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
+              {language === 'en'
+                ? 'Browse every sheet in A4 format, edit titles, text, tables, notes or custom pages, inspect the live compiled PDF, and download your version.'
+                : 'Consultez l’ensemble du document en format A4, modifiez les titres, textes, tableaux, notes et fiches personnalisées, prévisualisez le PDF réel et téléchargez votre édition.'}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5 text-xs font-orbitron font-bold text-cyan-400 group-hover:text-cyan-300 whitespace-nowrap self-end sm:self-center">
+          <span>{language === 'en' ? 'Open PDF Studio' : 'Ouvrir l’Atelier PDF'}</span>
+          <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
         </div>
       </div>
 
