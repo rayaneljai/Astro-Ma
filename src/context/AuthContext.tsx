@@ -11,6 +11,7 @@ import {
   loadLogsFromStorage,
   saveLogsToStorage,
 } from '../data/astronautLogbookData';
+import { deleteBackgroundForOwner } from '../utils/customBackgroundStore';
 
 export type AuthProviderType = 'email' | 'phone' | 'google' | 'microsoft';
 
@@ -518,6 +519,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const deleteAccount = async () => {
+    const deletedUserId = user?.id;
     const resp = await fetch('/api/auth/account', {
       method: 'DELETE',
       credentials: 'include',
@@ -526,6 +528,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!resp.ok) {
       const json = await resp.json().catch(() => ({}));
       throw new Error(json.error || 'Suppression impossible.');
+    }
+    if (deletedUserId) {
+      void deleteBackgroundForOwner(deletedUserId);
     }
     sessionTokenRef.current = null;
     setUser(null);

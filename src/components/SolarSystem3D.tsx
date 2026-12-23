@@ -25,7 +25,6 @@ import {
   Orbit as OrbitIcon,
   Maximize,
   Minimize,
-  Globe,
   Sliders,
   Camera,
   CalendarClock,
@@ -37,14 +36,17 @@ import {
   Snowflake,
   Headphones,
   AudioLines,
-  Shuffle,
   Radar,
+  Box,
+  Check,
 } from 'lucide-react';
 import { SharePhotoModal } from './SharePhotoModal';
 import { AudioSpaceTour } from './AudioSpaceTour';
 import { CometFlybyTrackerPanel } from './CometFlybyTrackerPanel';
+import { PlanetaryRadioAudioPanel } from './PlanetaryRadioAudioPanel';
 import { useSettings } from '../context/SettingsContext';
 import { Language } from '../utils/i18n';
+import { exportSolarSystemModelToGltf } from '../utils/planetaryGltfExporter';
 import {
   PLANETS_DATA,
   DWARF_PLANETS,
@@ -187,6 +189,7 @@ export interface SelectedBodyInfo {
 interface SolarSystem3DProps {
   onBackToMenu: () => void;
   onExplorePlanetSurface?: (planetId: string) => void;
+  onOpenArOrbits?: () => void;
   isMuted: boolean;
   onToggleMute: () => void;
   initialTimeTravelMode?: boolean;
@@ -671,13 +674,14 @@ const DEFAULT_TIME_EVENT = HISTORICAL_EPHEMERIS_EVENTS[2]; // 1982 Grand Syzygy
 export const SolarSystem3D: React.FC<SolarSystem3DProps> = ({
   onBackToMenu,
   onExplorePlanetSurface,
+  onOpenArOrbits,
   isMuted,
   onToggleMute,
   initialTimeTravelMode = false,
   initialEphemerisDateMs,
 }) => {
   const mountRef = useRef<HTMLDivElement>(null);
-  const { language, toggleLanguage, openSettings, t, astrophotographyMode } = useSettings();
+  const { language, openSettings, t, astrophotographyMode } = useSettings();
   const languageRef = useRef(language);
   languageRef.current = language;
   
@@ -787,6 +791,36 @@ export const SolarSystem3D: React.FC<SolarSystem3DProps> = ({
   const [capturedPhotoData, setCapturedPhotoData] = useState<{ url: string; fileName: string; title: string } | null>(null);
   const [isShareModalOpen, setIsShareModalOpen] = useState<boolean>(false);
   const [photoToast, setPhotoToast] = useState<string | null>(null);
+  const [isExportingGltf, setIsExportingGltf] = useState<boolean>(false);
+  const [gltfExported, setGltfExported] = useState<boolean>(false);
+
+  const handleExportSolarSystemGltf = async () => {
+    if (isExportingGltf) return;
+    soundEngine.playClickSound();
+    setIsExportingGltf(true);
+    try {
+      const res = await exportSolarSystemModelToGltf(PLANETS_DATA, language === 'en');
+      soundEngine.playVoiceSuccess();
+      setGltfExported(true);
+      setPhotoToast(
+        language === 'en'
+          ? `3D Solar System exported (${res.fileName})`
+          : `Système solaire 3D exporté (${res.fileName})`
+      );
+      window.setTimeout(() => setGltfExported(false), 2600);
+      window.setTimeout(() => setPhotoToast(null), 4000);
+    } catch (err) {
+      console.error('Solar System GLTF export failed:', err);
+      setPhotoToast(
+        language === 'en'
+          ? '3D GLTF export failed.'
+          : "Échec de l'export 3D GLTF."
+      );
+      window.setTimeout(() => setPhotoToast(null), 4000);
+    } finally {
+      setIsExportingGltf(false);
+    }
+  };
 
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
@@ -945,6 +979,8 @@ export const SolarSystem3D: React.FC<SolarSystem3DProps> = ({
   isSpatialDroneActiveRef.current = isSpatialDroneActive;
   const [droneStatus, setDroneStatus] = useState<PlanetaryDroneStatus | null>(null);
   const [droneVolume, setDroneVolume] = useState<number>(0.65);
+  const [droneRadioMix, setDroneRadioMix] = useState<number>(0.75);
+  const [droneOrbitalMix, setDroneOrbitalMix] = useState<number>(0.85);
 
   useEffect(() => {
     droneSynthRef.current?.setMuted(isMuted);
@@ -1033,6 +1069,8 @@ export const SolarSystem3D: React.FC<SolarSystem3DProps> = ({
       const telemetry = computeCurrentSpatialTelemetry();
       droneSynthRef.current.setMuted(isMuted);
       droneSynthRef.current.setVolume(droneVolume);
+      droneSynthRef.current.setRadioMix(droneRadioMix);
+      droneSynthRef.current.setOrbitalMix(droneOrbitalMix);
       droneSynthRef.current.start(telemetry);
       setIsSpatialDroneActive(true);
       setDroneStatus(droneSynthRef.current.getStatus());
@@ -3188,305 +3226,354 @@ export const SolarSystem3D: React.FC<SolarSystem3DProps> = ({
       {/* UI Overlays & Controls (Hidden in Astrophotography Mode for clean celestial capture) */}
       {!astrophotographyMode && (
         <>
-          {/* TOP-LEFT: Back to Menu & Observatoire Title */}
-          <div className="absolute top-5 left-6 z-30 flex items-center gap-3">
-        <button
-          onClick={() => {
-            soundEngine.playClickSound();
-            onBackToMenu();
-          }}
-          className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900/90 border border-slate-700/80 hover:border-cyan-400 text-slate-200 hover:text-white transition-all cursor-pointer backdrop-blur-md shadow-xl group"
-        >
-          <ArrowLeft className="w-4 h-4 text-cyan-400 group-hover:-translate-x-1 transition-transform" />
-          <span className="font-orbitron text-xs font-semibold tracking-wider uppercase">{t('backToMenu')}</span>
-        </button>
-
-        <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-cyan-950/80 border border-cyan-500/40 text-xs text-cyan-200 font-orbitron backdrop-blur-md">
-          {isTimeTravelMode ? (
-            <CalendarClock className="w-4 h-4 text-violet-300" />
-          ) : (
-            <OrbitIcon className="w-4 h-4 text-cyan-400 animate-spin" style={{ animationDuration: '12s' }} />
-          )}
-          <span>
-            {isTimeTravelMode
-              ? language === 'en'
-                ? 'Time Traveler · Ephemeris'
-                : 'Voyageur Temporel · Éphémérides'
-              : t('card1Title')}
-          </span>
-        </div>
-
-        <button
-          onClick={() => toggleTimeTravelMode(!isTimeTravelMode)}
-          className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-orbitron font-semibold transition-all cursor-pointer backdrop-blur-md shadow-lg ${
-            isTimeTravelMode
-              ? 'bg-violet-600/90 border-violet-300 text-white'
-              : 'bg-slate-900/90 border-slate-700 hover:border-violet-400 text-slate-200 hover:text-white'
-          }`}
-          title={
-            language === 'en'
-              ? 'Switch between live orbit simulation and historical J2000 ephemeris'
-              : 'Basculer vers les éphémérides historiques J2000 (1900–2060)'
-          }
-        >
-          <CalendarClock className={`w-4 h-4 ${isTimeTravelMode ? 'text-white' : 'text-violet-400'}`} />
-          <span className="hidden md:inline">
-            {isTimeTravelMode
-              ? language === 'en'
-                ? 'Free Orbit'
-                : 'Orbite libre'
-              : language === 'en'
-                ? 'Time Traveler'
-                : 'Voyageur Temporel'}
-          </span>
-        </button>
-
-        {isTimeTravelMode && (
-          <div className="hidden lg:flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-slate-950/90 border border-violet-500/40 text-[11px] font-mono tabular-nums text-slate-200 backdrop-blur-md shadow-xl">
-            <span className="text-violet-300 font-semibold">
-              {new Date(ephemerisDateMs).toLocaleDateString(language === 'en' ? 'en-US' : 'fr-FR', {
-                year: 'numeric',
-                month: 'short',
-                day: 'numeric',
-                timeZone: 'UTC',
-              })}
-            </span>
-            <span className="text-slate-600">|</span>
-            <span className="text-slate-400">JJ {ephemerisSnapshot.julianDate.toFixed(1)}</span>
-            <span className="text-slate-600">|</span>
-            <span className={ephemerisSnapshot.isMajorAlignment ? 'text-emerald-300 font-semibold' : 'text-cyan-300'}>
-              Arc {ephemerisSnapshot.planetaryArcSpreadDeg.toFixed(1)}°
-            </span>
-          </div>
-        )}
-
-        {/* Galaxy Notification Banner when zoomed out */}
-        {isGalaxyView && (
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-purple-950/90 border border-purple-500/50 text-xs text-purple-200 font-orbitron backdrop-blur-md shadow-xl">
-            <Sparkles className="w-4 h-4 text-amber-300" />
-            <span>{t('galaxyViewBanner')}</span>
-          </div>
-        )}
-      </div>
-
-      {/* TOP-RIGHT: Comet Flyby Tracker, Spatial Drones, Audio Space Tour, Snapshot, Language Switch, Settings, Sound Toggle, Fullscreen & Cinema Mode */}
-      <div className="absolute top-5 right-6 z-30 flex items-center gap-2">
-        {/* Comet & NEA Flyby Tracker Toggle */}
-        <button
-          type="button"
-          onClick={() => {
-            soundEngine.playClickSound();
-            setIsFlybyTrackerOpen((prev) => {
-              const next = !prev;
-              if (next) {
-                setShowComets(true);
-                setSelectedMission(null);
-                setShowEphemerisEventCard(false);
-              }
-              return next;
-            });
-          }}
-          className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-orbitron font-bold transition-all cursor-pointer backdrop-blur-md shadow-lg ${
-            isFlybyTrackerOpen
-              ? 'bg-sky-500 border-sky-200 text-slate-950'
-              : 'bg-slate-900/90 border-sky-500/45 hover:border-sky-400 text-sky-300 hover:text-white'
-          }`}
-          title={
-            language === 'en'
-              ? '3D Comet & Near-Earth Asteroid Flyby Tracker'
-              : 'Traqueur 3D de Comètes Périodiques & Géocroiseurs'
-          }
-        >
-          <Radar className="w-4 h-4" />
-          <span className="hidden sm:inline">
-            {language === 'en' ? 'Comets & NEAs' : 'Comètes & NEA'}
-          </span>
-        </button>
-
-        {/* Spatial Audio Drone Synthesizer Toggle */}
-        <button
-          type="button"
-          onClick={toggleSpatialDrone}
-          className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-orbitron font-bold transition-all cursor-pointer backdrop-blur-md shadow-lg ${
-            isSpatialDroneActive
-              ? 'bg-teal-400 border-teal-200 text-slate-950'
-              : 'bg-slate-900/90 border-teal-500/40 hover:border-teal-400 text-teal-300 hover:text-white'
-          }`}
-          title={
-            language === 'en'
-              ? 'Spatial Web Audio Planet Drone Synthesizer'
-              : 'Générateur d’ambiance sonore spatiale (Drones planétaires Web Audio)'
-          }
-        >
-          <AudioLines className="w-4 h-4" />
-          <span className="hidden sm:inline">
-            {language === 'en' ? 'Spatial Drones' : 'Drones 3D'}
-          </span>
-        </button>
-
-        {/* Audio Space Tour Toggle */}
-        <button
-          type="button"
-          onClick={() => {
-            soundEngine.playClickSound();
-            setIsAudioTourOpen((prev) => !prev);
-          }}
-          className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-orbitron font-bold transition-all cursor-pointer backdrop-blur-md shadow-lg ${
-            isAudioTourOpen
-              ? 'bg-emerald-500 border-emerald-300 text-slate-950'
-              : 'bg-slate-900/90 border-cyan-500/50 hover:border-cyan-400 text-cyan-300 hover:text-white'
-          }`}
-          title={language === 'en' ? 'Narrated Audio Space Tour' : 'Visite Audio Guidée du Système Solaire'}
-        >
-          <Headphones className="w-4 h-4" />
-          <span className="hidden sm:inline">{language === 'en' ? 'Audio Tour' : 'Visite Audio'}</span>
-        </button>
-
-        {/* Photo Capture & Download Button */}
-        <button
-          onClick={handleCaptureSchemaPhoto}
-          className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-orbitron font-bold transition-all cursor-pointer backdrop-blur-md shadow-lg glow-cyan"
-          title={language === 'fr' ? "Prendre une photo du schéma 3D et la télécharger (Export PNG)" : "Take a photo of the 3D schema and download (PNG)"}
-        >
-          <Camera className="w-4 h-4 text-slate-950" />
-          <span className="text-xs font-orbitron font-bold">{language === 'fr' ? 'Photo' : 'Snapshot'}</span>
-        </button>
-
-        {/* Language switch button */}
-        <button
-          onClick={() => {
-            soundEngine.playClickSound();
-            toggleLanguage();
-          }}
-          className="px-3 py-2 rounded-xl bg-slate-900/90 border border-slate-700 hover:border-indigo-400 text-slate-200 hover:text-white transition-all cursor-pointer backdrop-blur-md shadow-lg flex items-center gap-1.5"
-          title={language === 'fr' ? "Switch to English" : "Passer en Français"}
-        >
-          <Globe className="w-4 h-4 text-indigo-400" />
-          <span className="text-xs font-orbitron font-semibold">{language === 'fr' ? 'EN 🇬🇧' : 'FR 🇫🇷'}</span>
-        </button>
-
-        {/* Global Settings button */}
-        <button
-          onClick={() => {
-            soundEngine.playClickSound();
-            openSettings();
-          }}
-          className="p-2.5 rounded-xl bg-slate-900/90 border border-slate-700 hover:border-purple-400 text-slate-200 hover:text-white transition-all cursor-pointer backdrop-blur-md shadow-lg"
-          title={t('settings')}
-        >
-          <Sliders className="w-4 h-4 text-purple-400" />
-        </button>
-
-        <button
-          onClick={toggleFullscreen}
-          className="p-2.5 rounded-xl bg-slate-900/90 border border-slate-700 hover:border-cyan-400 text-slate-200 hover:text-white transition-all cursor-pointer backdrop-blur-md shadow-lg flex items-center gap-1.5"
-          title={isFullscreen ? t('windowed') : t('fullscreen')}
-        >
-          {isFullscreen ? <Minimize className="w-4 h-4 text-cyan-400" /> : <Maximize className="w-4 h-4 text-cyan-400" />}
-          <span className="hidden lg:inline text-xs font-orbitron font-semibold">{isFullscreen ? t('windowed') : t('fullscreen')}</span>
-        </button>
-
-        <button
-          onClick={() => {
-            soundEngine.playClickSound();
-            onToggleMute();
-          }}
-          className="p-2.5 rounded-xl bg-slate-900/90 border border-slate-700 hover:border-purple-400 text-slate-200 hover:text-white transition-all cursor-pointer backdrop-blur-md shadow-lg"
-          title={isMuted ? t('soundActive') : t('soundMuted')}
-        >
-          {isMuted ? <VolumeX className="w-4 h-4 text-purple-400" /> : <Volume2 className="w-4 h-4 text-purple-300" />}
-        </button>
-
-        <button
-          onClick={() => setIsHudCollapsed(!isHudCollapsed)}
-          className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900/90 border border-slate-700 hover:border-cyan-400 text-slate-200 text-xs font-orbitron transition-all cursor-pointer backdrop-blur-md shadow-lg"
-          title="Afficher/masquer les contrôles"
-        >
-          {isHudCollapsed ? <ChevronUp className="w-4 h-4 text-cyan-400" /> : <ChevronDown className="w-4 h-4 text-cyan-400" />}
-          <span className="hidden md:inline">{isHudCollapsed ? "Commandes" : "Masquer"}</span>
-        </button>
-      </div>
-
-      {/* SPATIAL PLANETARY AUDIO DRONE HUD PANEL */}
-      {isSpatialDroneActive && droneStatus && !isFlybyTrackerOpen && (
-        <div className="fixed top-20 left-5 sm:left-6 z-30 w-[min(21rem,calc(100vw-2.5rem))] rounded-2xl bg-slate-950/80 backdrop-blur-xl border border-teal-400/40 p-3.5 shadow-2xl text-slate-100 space-y-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <span
-                className="w-2.5 h-2.5 rounded-full shrink-0"
-                style={{ backgroundColor: droneStatus.profile.color }}
-              />
-              <span className="text-xs font-orbitron font-bold truncate">
-                {language === 'en'
-                  ? `Drone · ${droneStatus.profile.labelEn}`
-                  : `Drone · ${droneStatus.profile.labelFr}`}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={toggleSpatialDrone}
-              aria-label={language === 'en' ? 'Stop spatial drone' : 'Couper le drone spatial'}
-              className="p-1 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          <p className="text-[11px] text-teal-200/90 leading-snug">
-            {language === 'en'
-              ? droneStatus.profile.timbreEn
-              : droneStatus.profile.timbreFr}
-          </p>
-
-          <div className="flex items-center justify-between text-[10px] font-mono tabular-nums text-slate-300 pt-1 border-t border-slate-800">
-            <span>{droneStatus.currentFreqHz} Hz</span>
-            <span aria-hidden="true">·</span>
-            <span>
-              {language === 'en' ? 'Proximity' : 'Proximité'} {droneStatus.proximityPct}%
-            </span>
-            <span aria-hidden="true">·</span>
-            <span>Dist. {droneStatus.distance3D} u</span>
-          </div>
-
-          <div className="flex items-center justify-between gap-2 pt-1">
-            <div className="flex items-center gap-2 flex-1">
-              <span className="text-[10px] font-mono text-slate-400">Vol</span>
-              <input
-                type="range"
-                min="0.1"
-                max="1"
-                step="0.05"
-                value={droneVolume}
-                onChange={(e) => {
-                  const v = parseFloat(e.target.value);
-                  setDroneVolume(v);
-                  droneSynthRef.current?.setVolume(v);
+          {/* UNIFIED NON-OVERLAPPING TOP TOOLBAR */}
+          <div className="absolute top-3 inset-x-3 sm:top-4 sm:inset-x-5 z-30 flex items-start justify-between gap-2 pointer-events-none">
+            {/* LEFT GROUP: Menu & Time Traveler */}
+            <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2 shrink-0 min-w-0">
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playClickSound();
+                  onBackToMenu();
                 }}
-                className="w-full accent-teal-400 cursor-pointer"
-              />
+                className="h-9 flex items-center gap-1.5 px-3 rounded-xl bg-slate-900/90 border border-slate-700/80 hover:border-cyan-400 text-slate-200 hover:text-white transition-colors cursor-pointer backdrop-blur-md shadow-lg shrink-0 whitespace-nowrap group"
+              >
+                <ArrowLeft className="w-4 h-4 text-cyan-400 group-hover:-translate-x-0.5 transition-transform shrink-0" />
+                <span className="font-orbitron text-xs font-semibold tracking-wider uppercase">
+                  {t('backToMenu')}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => toggleTimeTravelMode(!isTimeTravelMode)}
+                className={`h-9 flex items-center gap-1.5 px-2.5 sm:px-3 rounded-xl border text-xs font-orbitron font-semibold transition-colors cursor-pointer backdrop-blur-md shadow-lg shrink-0 whitespace-nowrap ${
+                  isTimeTravelMode
+                    ? 'bg-violet-600/90 border-violet-300 text-white'
+                    : 'bg-slate-900/90 border-slate-700 hover:border-violet-400 text-slate-200 hover:text-white'
+                }`}
+                title={
+                  language === 'en'
+                    ? 'Switch between live orbit simulation and historical J2000 ephemeris'
+                    : 'Basculer vers les éphémérides historiques J2000 (1900–2060)'
+                }
+              >
+                <CalendarClock
+                  className={`w-4 h-4 shrink-0 ${
+                    isTimeTravelMode ? 'text-white' : 'text-violet-400'
+                  }`}
+                />
+                <span className="hidden lg:inline">
+                  {isTimeTravelMode
+                    ? language === 'en'
+                      ? 'Free Orbit'
+                      : 'Orbite libre'
+                    : language === 'en'
+                      ? 'Time Traveler'
+                      : 'Voyageur Temporel'}
+                </span>
+              </button>
+
+              {isTimeTravelMode && (
+                <div className="hidden xl:flex items-center gap-2 h-9 px-3 rounded-xl bg-slate-950/90 border border-violet-500/40 text-[11px] font-mono tabular-nums text-slate-200 backdrop-blur-md shadow-lg shrink-0 whitespace-nowrap">
+                  <span className="text-violet-300 font-semibold">
+                    {new Date(ephemerisDateMs).toLocaleDateString(
+                      language === 'en' ? 'en-US' : 'fr-FR',
+                      {
+                        year: 'numeric',
+                        month: 'short',
+                        day: 'numeric',
+                        timeZone: 'UTC',
+                      }
+                    )}
+                  </span>
+                  <span className="text-slate-600">|</span>
+                  <span className="text-slate-400">
+                    JJ {ephemerisSnapshot.julianDate.toFixed(1)}
+                  </span>
+                  <span className="text-slate-600">|</span>
+                  <span
+                    className={
+                      ephemerisSnapshot.isMajorAlignment
+                        ? 'text-emerald-300 font-semibold'
+                        : 'text-cyan-300'
+                    }
+                  >
+                    Arc {ephemerisSnapshot.planetaryArcSpreadDeg.toFixed(1)}°
+                  </span>
+                </div>
+              )}
             </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                soundEngine.playClickSound();
-                droneSynthRef.current?.randomizeNow();
-                if (droneSynthRef.current) {
-                  setDroneStatus(droneSynthRef.current.getStatus());
+            {/* RIGHT GROUP: Simulation Tools & Utilities (never collides with left group) */}
+            <div className="pointer-events-auto flex items-center gap-1.5 min-w-0 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              {/* Comet & NEA Flyby Tracker Toggle */}
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playClickSound();
+                  setIsFlybyTrackerOpen((prev) => {
+                    const next = !prev;
+                    if (next) {
+                      setShowComets(true);
+                      setSelectedMission(null);
+                      setShowEphemerisEventCard(false);
+                    }
+                    return next;
+                  });
+                }}
+                className={`h-9 flex items-center gap-1.5 px-2.5 sm:px-3 rounded-xl border text-xs font-orbitron font-semibold transition-colors cursor-pointer backdrop-blur-md shadow-lg shrink-0 whitespace-nowrap ${
+                  isFlybyTrackerOpen
+                    ? 'bg-sky-500 border-sky-200 text-slate-950'
+                    : 'bg-slate-900/90 border-sky-500/45 hover:border-sky-400 text-sky-300 hover:text-white'
+                }`}
+                title={
+                  language === 'en'
+                    ? '3D Comet & Near-Earth Asteroid Flyby Tracker'
+                    : 'Traqueur 3D de Comètes Périodiques & Géocroiseurs'
                 }
-              }}
-              className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-teal-500/20 hover:bg-teal-500/35 border border-teal-400/50 text-teal-200 text-[10px] font-orbitron font-semibold cursor-pointer shrink-0"
-              title={
-                language === 'en'
-                  ? 'Generate random harmonic variation'
-                  : 'Générer une variation harmonique aléatoire'
-              }
-            >
-              <Shuffle className="w-3 h-3" />
-              <span>{language === 'en' ? 'Randomize' : 'Aléatoire'}</span>
-            </button>
+              >
+                <Radar className="w-4 h-4 shrink-0" />
+                <span className="hidden md:inline">
+                  {language === 'en' ? 'Comets & NEAs' : 'Comètes & NEA'}
+                </span>
+              </button>
+
+              {/* Spatial Audio Drone Synthesizer Toggle */}
+              <button
+                type="button"
+                onClick={toggleSpatialDrone}
+                className={`h-9 flex items-center gap-1.5 px-2.5 sm:px-3 rounded-xl border text-xs font-orbitron font-semibold transition-colors cursor-pointer backdrop-blur-md shadow-lg shrink-0 whitespace-nowrap ${
+                  isSpatialDroneActive
+                    ? 'bg-teal-400 border-teal-200 text-slate-950'
+                    : 'bg-slate-900/90 border-teal-500/40 hover:border-teal-400 text-teal-300 hover:text-white'
+                }`}
+                title={
+                  language === 'en'
+                    ? 'Planetary Radio Waves & Orbital Frequency Sound Generator'
+                    : 'Générateur sonore : ondes radio & fréquences orbitales par planète'
+                }
+              >
+                <AudioLines className="w-4 h-4 shrink-0" />
+                <span className="hidden lg:inline">
+                  {language === 'en' ? 'Radio Audio' : 'Ondes Radio'}
+                </span>
+              </button>
+
+              {/* Audio Space Tour Toggle */}
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playClickSound();
+                  setIsAudioTourOpen((prev) => !prev);
+                }}
+                className={`h-9 flex items-center gap-1.5 px-2.5 sm:px-3 rounded-xl border text-xs font-orbitron font-semibold transition-colors cursor-pointer backdrop-blur-md shadow-lg shrink-0 whitespace-nowrap ${
+                  isAudioTourOpen
+                    ? 'bg-emerald-500 border-emerald-300 text-slate-950'
+                    : 'bg-slate-900/90 border-cyan-500/45 hover:border-cyan-400 text-cyan-300 hover:text-white'
+                }`}
+                title={
+                  language === 'en'
+                    ? 'Narrated Audio Space Tour'
+                    : 'Visite Audio Guidée du Système Solaire'
+                }
+              >
+                <Headphones className="w-4 h-4 shrink-0" />
+                <span className="hidden lg:inline">
+                  {language === 'en' ? 'Audio Tour' : 'Visite Audio'}
+                </span>
+              </button>
+
+              {/* Photo Capture & Download Button */}
+              <button
+                type="button"
+                onClick={handleCaptureSchemaPhoto}
+                className="h-9 flex items-center gap-1.5 px-2.5 sm:px-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-orbitron font-bold transition-colors cursor-pointer shadow-lg shrink-0 whitespace-nowrap"
+                title={
+                  language === 'fr'
+                    ? 'Prendre une photo du schéma 3D et la télécharger (Export PNG)'
+                    : 'Take a photo of the 3D schema and download (PNG)'
+                }
+              >
+                <Camera className="w-4 h-4 text-slate-950 shrink-0" />
+                <span className="hidden sm:inline">
+                  {language === 'fr' ? 'Photo' : 'Photo'}
+                </span>
+              </button>
+
+              {/* Export Full 3D Solar System (.gltf) Button */}
+              <button
+                type="button"
+                disabled={isExportingGltf}
+                onClick={() => void handleExportSolarSystemGltf()}
+                className={`h-9 flex items-center gap-1.5 px-2.5 sm:px-3 rounded-xl border text-xs font-orbitron font-bold transition-colors cursor-pointer backdrop-blur-md shadow-lg shrink-0 whitespace-nowrap disabled:opacity-60 ${
+                  gltfExported
+                    ? 'bg-emerald-500 border-emerald-300 text-slate-950'
+                    : 'bg-slate-900/90 border-cyan-500/50 hover:border-cyan-300 text-cyan-200 hover:text-white'
+                }`}
+                title={
+                  language === 'en'
+                    ? 'Export complete simplified 3D Solar System (.gltf) with embedded textures'
+                    : 'Exporter le système solaire complet en 3D (.gltf) avec textures intégrées'
+                }
+              >
+                {gltfExported ? (
+                  <Check className="w-4 h-4 shrink-0" />
+                ) : (
+                  <Box className={`w-4 h-4 shrink-0 ${isExportingGltf ? 'animate-pulse' : ''}`} />
+                )}
+                <span className="hidden md:inline">
+                  {gltfExported
+                    ? language === 'en'
+                      ? 'Exported!'
+                      : 'Exporté !'
+                    : isExportingGltf
+                      ? language === 'en'
+                        ? 'Exporting...'
+                        : 'Export...'
+                      : language === 'en'
+                        ? 'Export 3D'
+                        : 'Export 3D'}
+                </span>
+              </button>
+
+              {/* Live Camera AR Planetary Orbits Mode Button */}
+              {onOpenArOrbits && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playWarpSound();
+                    onOpenArOrbits();
+                  }}
+                  className="h-9 flex items-center gap-1.5 px-2.5 sm:px-3 rounded-xl border border-emerald-400/55 bg-emerald-950/80 hover:bg-emerald-500 hover:text-slate-950 text-emerald-200 text-xs font-orbitron font-bold transition-colors cursor-pointer backdrop-blur-md shadow-lg shrink-0 whitespace-nowrap"
+                  title={
+                    language === 'en'
+                      ? 'Overlay planetary orbits over your live camera (AR Mode)'
+                      : 'Superposer les orbites des planètes sur votre caméra (Mode RA)'
+                  }
+                >
+                  <OrbitIcon className="w-4 h-4 shrink-0" />
+                  <span className="hidden md:inline">
+                    {language === 'en' ? 'AR Orbits' : 'Mode RA'}
+                  </span>
+                </button>
+              )}
+
+              {/* Divider */}
+              <span
+                className="hidden sm:block w-px h-5 bg-slate-700/80 mx-0.5 shrink-0"
+                aria-hidden="true"
+              />
+
+              {/* Global Settings button */}
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playClickSound();
+                  openSettings();
+                }}
+                className="w-9 h-9 flex items-center justify-center rounded-xl bg-slate-900/90 border border-slate-700 hover:border-purple-400 text-slate-200 hover:text-white transition-colors cursor-pointer backdrop-blur-md shadow-lg shrink-0"
+                title={t('settings')}
+                aria-label={t('settings')}
+              >
+                <Sliders className="w-4 h-4 text-purple-400" />
+              </button>
+
+              {/* Fullscreen icon button */}
+              <button
+                type="button"
+                onClick={toggleFullscreen}
+                className="w-9 h-9 flex items-center justify-center rounded-xl bg-slate-900/90 border border-slate-700 hover:border-cyan-400 text-slate-200 hover:text-white transition-colors cursor-pointer backdrop-blur-md shadow-lg shrink-0"
+                title={isFullscreen ? t('windowed') : t('fullscreen')}
+                aria-label={isFullscreen ? t('windowed') : t('fullscreen')}
+              >
+                {isFullscreen ? (
+                  <Minimize className="w-4 h-4 text-cyan-400" />
+                ) : (
+                  <Maximize className="w-4 h-4 text-cyan-400" />
+                )}
+              </button>
+
+              {/* Sound toggle button */}
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playClickSound();
+                  onToggleMute();
+                }}
+                className="w-9 h-9 flex items-center justify-center rounded-xl bg-slate-900/90 border border-slate-700 hover:border-purple-400 text-slate-200 hover:text-white transition-colors cursor-pointer backdrop-blur-md shadow-lg shrink-0"
+                title={isMuted ? t('soundActive') : t('soundMuted')}
+                aria-label={isMuted ? t('soundActive') : t('soundMuted')}
+              >
+                {isMuted ? (
+                  <VolumeX className="w-4 h-4 text-purple-400" />
+                ) : (
+                  <Volume2 className="w-4 h-4 text-purple-300" />
+                )}
+              </button>
+
+              {/* Collapse HUD controls button */}
+              <button
+                type="button"
+                onClick={() => setIsHudCollapsed(!isHudCollapsed)}
+                className="h-9 flex items-center gap-1.5 px-2.5 sm:px-3 rounded-xl bg-slate-900/90 border border-slate-700 hover:border-cyan-400 text-slate-200 hover:text-white text-xs font-orbitron font-semibold transition-colors cursor-pointer backdrop-blur-md shadow-lg shrink-0 whitespace-nowrap"
+                title={isHudCollapsed ? 'Afficher les contrôles' : 'Masquer les contrôles'}
+              >
+                {isHudCollapsed ? (
+                  <ChevronUp className="w-4 h-4 text-cyan-400 shrink-0" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 text-cyan-400 shrink-0" />
+                )}
+                <span className="hidden xl:inline">
+                  {isHudCollapsed ? 'Commandes' : 'Masquer'}
+                </span>
+              </button>
+            </div>
           </div>
-        </div>
+
+          {/* Galaxy Notification Banner cleanly centered below top bar when zoomed out */}
+          {isGalaxyView && (
+            <div className="pointer-events-none absolute top-14 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-3 py-1.5 rounded-xl bg-purple-950/90 border border-purple-500/50 text-xs text-purple-200 font-orbitron backdrop-blur-md shadow-xl whitespace-nowrap">
+              <Sparkles className="w-4 h-4 text-amber-300 shrink-0" />
+              <span>{t('galaxyViewBanner')}</span>
+            </div>
+          )}
+
+      {/* PLANETARY RADIO WAVES & ORBITAL FREQUENCY GENERATOR PANEL */}
+      {isSpatialDroneActive && droneStatus && !isFlybyTrackerOpen && (
+        <PlanetaryRadioAudioPanel
+          language={language}
+          synthRef={droneSynthRef}
+          status={droneStatus}
+          volume={droneVolume}
+          radioMix={droneRadioMix}
+          orbitalMix={droneOrbitalMix}
+          onChangeVolume={(v) => {
+            setDroneVolume(v);
+            droneSynthRef.current?.setVolume(v);
+          }}
+          onChangeRadioMix={(v) => {
+            setDroneRadioMix(v);
+            droneSynthRef.current?.setRadioMix(v);
+          }}
+          onChangeOrbitalMix={(v) => {
+            setDroneOrbitalMix(v);
+            droneSynthRef.current?.setOrbitalMix(v);
+          }}
+          onSelectBody={(bodyId) => {
+            droneSynthRef.current?.setLockedBodyId(bodyId);
+            if (droneSynthRef.current) {
+              setDroneStatus(droneSynthRef.current.getStatus());
+            }
+          }}
+          onFocusBody={(bodyId) => focusOnBody(bodyId, { zoomClose: true })}
+          onSyncStatus={() => {
+            if (droneSynthRef.current) {
+              setDroneStatus(droneSynthRef.current.getStatus());
+            }
+          }}
+          onClose={toggleSpatialDrone}
+        />
       )}
 
       {/* AUDIO SPACE TOUR (Web Speech API Narrated Solar System Tour) */}

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { HeaderBanner } from './components/HeaderBanner';
 import { MainMenu, ActiveView } from './components/MainMenu';
 import { SolarSystem3D } from './components/SolarSystem3D';
@@ -21,19 +21,27 @@ import { VoiceNavigationController } from './components/VoiceNavigationControlle
 import { RocketSpaceTour3D } from './components/RocketSpaceTour3D';
 import { SatellitesExplorerModal } from './components/SatellitesExplorerModal';
 import { ArConstellationsModal } from './components/ArConstellationsModal';
+import { ArPlanetaryOrbitsModal } from './components/ArPlanetaryOrbitsModal';
 import { PlanetaryComparisonModal } from './components/PlanetaryComparisonModal';
 import { NasaNewsModal } from './components/NasaNewsModal';
 import { GreekMythologyModal } from './components/GreekMythologyModal';
 import { PdfStudioModal } from './components/PdfStudioModal';
+import { IntroLoader3D } from './components/IntroLoader3D';
 import { MenuNebulaParticles } from './components/MenuNebulaParticles';
 import { SettingsProvider, useSettings } from './context/SettingsContext';
-import { AuthProvider } from './context/AuthContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import {
+  BACKGROUND_UPDATED_EVENT,
+  DEFAULT_BACKGROUND_VIDEO_URL,
+  ResolvedBackgroundState,
+  loadResolvedBackground,
+} from './utils/customBackgroundStore';
 import {
   soundEngine,
   initializeBackgroundMusic,
   transitionBackgroundMusic,
 } from './utils/audio';
-import { Trophy } from 'lucide-react';
+import { Trophy, Maximize2, Minimize2 } from 'lucide-react';
 import type { NavigationAchievement } from './data/spaceAchievementsData';
 
 interface SectionErrorBoundaryProps {
@@ -103,7 +111,9 @@ class SectionErrorBoundary extends React.Component<
 
 function AppContent() {
   const [activeView, setActiveView] = useState<ActiveView>('menu');
+  const [showIntro, setShowIntro] = useState<boolean>(true);
   const [isMuted, setIsMuted] = useState<boolean>(false);
+  const [isSiteFullscreen, setIsSiteFullscreen] = useState<boolean>(false);
   const [explorationTargetPlanet, setExplorationTargetPlanet] = useState<string | undefined>(undefined);
   const [customEphemerisDateMs, setCustomEphemerisDateMs] = useState<number | undefined>(undefined);
   const [missionStartTimeMs] = useState<number>(() => {
@@ -125,8 +135,60 @@ function AppContent() {
   });
 
   const { effectiveTheme, isSettingsOpen, closeSettings, language } = useSettings();
+  const { user } = useAuth();
   const isLight = effectiveTheme === 'light';
   const [unlockedBadgeToast, setUnlockedBadgeToast] = useState<NavigationAchievement | null>(null);
+  const bgObjectUrlRef = useRef<string | null>(null);
+  const [bgState, setBgState] = useState<ResolvedBackgroundState>({
+    ownerKey: 'guest',
+    kind: 'default',
+    src: DEFAULT_BACKGROUND_VIDEO_URL,
+    isObjectUrl: false,
+    fileName: 'Fond vidéo par défaut',
+    mimeType: 'video/mp4',
+    sizeBytes: 0,
+    overlayOpacity: 0.45,
+    updatedAt: 0,
+  });
+
+  useEffect(() => {
+    let active = true;
+
+    const refreshBackground = async () => {
+      const next = await loadResolvedBackground(user?.id);
+      if (!active) {
+        if (next.isObjectUrl) URL.revokeObjectURL(next.src);
+        return;
+      }
+      if (bgObjectUrlRef.current && bgObjectUrlRef.current !== next.src) {
+        URL.revokeObjectURL(bgObjectUrlRef.current);
+      }
+      bgObjectUrlRef.current = next.isObjectUrl ? next.src : null;
+      setBgState(next);
+    };
+
+    void refreshBackground();
+
+    const handleBackgroundUpdated = (evt: Event) => {
+      const detail = (evt as CustomEvent<{ overlayOnly?: number }>).detail;
+      if (typeof detail?.overlayOnly === 'number') {
+        const nextOpacity = detail.overlayOnly;
+        setBgState((prev) => ({ ...prev, overlayOpacity: nextOpacity }));
+        return;
+      }
+      void refreshBackground();
+    };
+
+    window.addEventListener(BACKGROUND_UPDATED_EVENT, handleBackgroundUpdated);
+    return () => {
+      active = false;
+      window.removeEventListener(BACKGROUND_UPDATED_EVENT, handleBackgroundUpdated);
+      if (bgObjectUrlRef.current) {
+        URL.revokeObjectURL(bgObjectUrlRef.current);
+        bgObjectUrlRef.current = null;
+      }
+    };
+  }, [user?.id]);
 
   useEffect(() => {
     let hideTimer: number | undefined;
@@ -169,6 +231,27 @@ function AppContent() {
     transitionBackgroundMusic(is3DScene ? 'space' : 'menu', 2.0);
   }, [activeView]);
 
+  useEffect(() => {
+    const syncFullscreen = () => {
+      setIsSiteFullscreen(Boolean(document.fullscreenElement));
+    };
+    syncFullscreen();
+    document.addEventListener('fullscreenchange', syncFullscreen);
+    return () => document.removeEventListener('fullscreenchange', syncFullscreen);
+  }, []);
+
+  const handleToggleSiteFullscreen = async () => {
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch {
+      // Silently ignore if fullscreen is blocked by browser/iframe policy
+    }
+  };
+
   const handleToggleMute = () => {
     const nextMuted = soundEngine.toggleMute();
     setIsMuted(nextMuted);
@@ -194,56 +277,53 @@ function AppContent() {
       isLight ? 'bg-[#f1f5f9] text-slate-900' : 'bg-[#04050d] text-slate-100'
     }`}>
       
-      {/* Background for Menu: User requested planetary alignment image (image_50e10cbb.png) */}
-      {activeView === 'menu' && (
-        <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden">
-          <img
-            src="/assets/aistudio/image_50e10cbb.png"
-            alt="Cosmic Planetary Horizon"
-            className={`w-full h-full object-cover object-center scale-105 transition-opacity duration-300 ${
-              isLight ? 'opacity-25' : 'opacity-40'
-            }`}
-          />
-          {/* Subtle gradient overlay to keep text & cards perfectly legible */}
-          <div className={`absolute inset-0 transition-colors duration-300 ${
-            isLight
-              ? 'bg-gradient-to-b from-white/90 via-slate-100/75 to-white/95'
-              : 'bg-gradient-to-b from-[#04050d]/85 via-[#04050d]/65 to-[#04050d]/90'
-          }`} />
-          <div className={`absolute inset-0 ${
-            isLight
-              ? 'bg-radial from-transparent via-slate-200/20 to-white/90'
-              : 'bg-radial from-transparent via-[#04050d]/30 to-[#04050d]/90'
-          }`} />
-          {/* Three.js subtle mouse-reactive interstellar gas cloud */}
-          <MenuNebulaParticles isLight={isLight} />
-        </div>
-      )}
+      {/* Global Background: Personal AstroCompte image/video or default video (skips full-bleed 3D/AR views) */}
+      {activeView !== 'simulation' &&
+        activeView !== 'time-traveler' &&
+        activeView !== 'rocket-tour' &&
+        activeView !== 'ar-constellations' &&
+        activeView !== 'ar-orbits' && (
+          <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden">
+            {bgState.kind === 'image' ? (
+              <img
+                key={`${bgState.ownerKey}:${bgState.kind}:${bgState.updatedAt}:${bgState.fileName}`}
+                src={bgState.src}
+                alt="Fond d’écran personnel Astro-Ma"
+                className="w-full h-full object-cover object-center"
+              />
+            ) : (
+              <video
+                key={bgState.src || DEFAULT_BACKGROUND_VIDEO_URL}
+                src={bgState.src || DEFAULT_BACKGROUND_VIDEO_URL}
+                autoPlay
+                loop
+                muted
+                playsInline
+                className="w-full h-full object-cover object-center"
+              />
+            )}
 
-      {/* Background Cosmic Starfield for UI screens other than menu & full-bleed 3D/AR */}
-      {activeView !== 'simulation' && activeView !== 'time-traveler' && activeView !== 'rocket-tour' && activeView !== 'ar-constellations' && activeView !== 'menu' && (
-        <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden">
-          {/* Subtle cosmic nebulae gradients */}
-          <div className={`absolute -top-40 -left-40 w-[600px] h-[600px] rounded-full blur-[140px] ${
-            isLight ? 'bg-purple-300/30' : 'bg-purple-950/20'
-          }`} />
-          <div className={`absolute top-1/2 -right-40 w-[500px] h-[500px] rounded-full blur-[140px] ${
-            isLight ? 'bg-cyan-300/30' : 'bg-cyan-950/20'
-          }`} />
-          <div className={`absolute -bottom-40 left-1/3 w-[600px] h-[600px] rounded-full blur-[140px] ${
-            isLight ? 'bg-blue-300/30' : 'bg-blue-950/25'
-          }`} />
-          
-          {/* Procedural CSS micro-star dust */}
-          <div 
-            className={`absolute inset-0 transition-opacity duration-300 ${isLight ? 'opacity-20' : 'opacity-40'}`}
-            style={{
-              backgroundImage: 'radial-gradient(1px 1px at 20px 30px, #ffffff, rgba(0,0,0,0)), radial-gradient(1.5px 1.5px at 100px 150px, #93c5fd, rgba(0,0,0,0)), radial-gradient(1px 1px at 200px 80px, #fde047, rgba(0,0,0,0)), radial-gradient(1.5px 1.5px at 300px 320px, #ffffff, rgba(0,0,0,0)), radial-gradient(1px 1px at 450px 220px, #c084fc, rgba(0,0,0,0))',
-              backgroundSize: '550px 550px',
-            }}
-          />
-        </div>
-      )}
+            {/* Adaptive readability overlay (stronger tint on dense secondary pages) */}
+            <div
+              className="absolute inset-0 transition-colors duration-200"
+              style={{
+                backgroundColor: isLight
+                  ? `rgba(241, 245, 249, ${Math.min(0.95, bgState.overlayOpacity + (activeView === 'menu' ? 0.1 : 0.25))})`
+                  : `rgba(4, 5, 13, ${Math.min(0.95, bgState.overlayOpacity + (activeView === 'menu' ? 0 : 0.22))})`,
+              }}
+            />
+            <div
+              className={`absolute inset-0 ${
+                isLight
+                  ? 'bg-radial from-transparent via-slate-200/15 to-white/75'
+                  : 'bg-radial from-transparent via-[#04050d]/25 to-[#04050d]/80'
+              }`}
+            />
+
+            {/* Three.js subtle mouse-reactive interstellar gas cloud on menu */}
+            {activeView === 'menu' && <MenuNebulaParticles isLight={isLight} />}
+          </div>
+        )}
 
       <SectionErrorBoundary key={activeView} onResetToMenu={() => handleNavigate('menu')}>
         {/* VIEW: MAIN 3D SIMULATION OR TIME TRAVELER EPHEMERIS (Full bleed, viewport-first) */}
@@ -257,6 +337,7 @@ function AppContent() {
               setExplorationTargetPlanet(planetId);
               handleNavigate('exploration');
             }}
+            onOpenArOrbits={() => handleNavigate('ar-orbits')}
             isMuted={isMuted}
             onToggleMute={handleToggleMute}
           />
@@ -273,11 +354,26 @@ function AppContent() {
 
         {/* VIEW: RÉALITÉ AUGMENTÉE CONSTELLATIONS (Full bleed Camera + Canvas) */}
         {activeView === 'ar-constellations' && (
-          <ArConstellationsModal onBack={() => handleNavigate('menu')} />
+          <ArConstellationsModal
+            onBack={() => handleNavigate('menu')}
+            onOpenArOrbits={() => handleNavigate('ar-orbits')}
+          />
+        )}
+
+        {/* VIEW: RÉALITÉ AUGMENTÉE ORBITES PLANÉTAIRES (Full bleed Camera + WebGL 3D) */}
+        {activeView === 'ar-orbits' && (
+          <ArPlanetaryOrbitsModal
+            onBack={() => handleNavigate('menu')}
+            onOpenArConstellations={() => handleNavigate('ar-constellations')}
+            onExplorePlanetSurface={(planetId) => {
+              setExplorationTargetPlanet(planetId);
+              handleNavigate('exploration');
+            }}
+          />
         )}
 
         {/* ALL OTHER VIEWS (Header + Content) */}
-        {activeView !== 'simulation' && activeView !== 'time-traveler' && activeView !== 'rocket-tour' && activeView !== 'ar-constellations' && (
+        {activeView !== 'simulation' && activeView !== 'time-traveler' && activeView !== 'rocket-tour' && activeView !== 'ar-constellations' && activeView !== 'ar-orbits' && (
           <div className="relative z-10 flex-1 flex flex-col">
             
             {/* Main header banner only on menu */}
@@ -289,6 +385,9 @@ function AppContent() {
                 onOpenQuiz={() => handleNavigate('quiz')}
                 onOpenSkyGuide={() => handleNavigate('sky-guide')}
                 onOpenLogbook={() => handleNavigate('logbook')}
+                onReplayIntro={() => setShowIntro(true)}
+                isFullscreen={isSiteFullscreen}
+                onToggleFullscreen={() => void handleToggleSiteFullscreen()}
               />
             )}
 
@@ -448,6 +547,60 @@ function AppContent() {
       {/* Floating Astrophotography HUD & Screenshot Controller */}
       <AstrophotographyHud />
 
+      {/* Global site-wide fullscreen button for secondary pages (menu & 3D scenes already have one) */}
+      {activeView !== 'menu' &&
+        activeView !== 'simulation' &&
+        activeView !== 'time-traveler' &&
+        activeView !== 'rocket-tour' &&
+        activeView !== 'exploration' &&
+        activeView !== 'ar-orbits' && (
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.playClickSound();
+              void handleToggleSiteFullscreen();
+            }}
+            className={`fixed bottom-5 left-5 z-[9980] inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-medium backdrop-blur-md shadow-lg transition-colors cursor-pointer hide-in-astrophoto ${
+              isLight
+                ? 'bg-white/90 border-slate-300 text-slate-700 hover:bg-white hover:text-slate-900'
+                : 'bg-slate-950/85 border-slate-700 text-slate-200 hover:bg-slate-900 hover:border-cyan-400/60 hover:text-white'
+            }`}
+            title={
+              isSiteFullscreen
+                ? language === 'en'
+                  ? 'Exit fullscreen'
+                  : 'Quitter le plein écran'
+                : language === 'en'
+                  ? 'Fullscreen'
+                  : 'Plein écran'
+            }
+            aria-label={
+              isSiteFullscreen
+                ? language === 'en'
+                  ? 'Exit fullscreen'
+                  : 'Quitter le plein écran'
+                : language === 'en'
+                  ? 'Fullscreen'
+                  : 'Plein écran'
+            }
+          >
+            {isSiteFullscreen ? (
+              <Minimize2 className="w-4 h-4 text-cyan-400 shrink-0" />
+            ) : (
+              <Maximize2 className="w-4 h-4 text-cyan-400 shrink-0" />
+            )}
+            <span className="hidden sm:inline">
+              {isSiteFullscreen
+                ? language === 'en'
+                  ? 'Exit'
+                  : 'Réduire'
+                : language === 'en'
+                  ? 'Fullscreen'
+                  : 'Plein écran'}
+            </span>
+          </button>
+        )}
+
       {/* Web Speech API Voice Navigation Controller */}
       <VoiceNavigationController
         activeView={activeView}
@@ -484,6 +637,11 @@ function AppContent() {
             {language === 'en' ? 'Logbook' : 'Journal'}
           </button>
         </div>
+      )}
+
+      {/* Full-Screen 3D Loading Intro Animation */}
+      {showIntro && (
+        <IntroLoader3D onComplete={() => setShowIntro(false)} />
       )}
 
     </div>

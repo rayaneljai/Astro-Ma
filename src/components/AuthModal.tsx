@@ -20,6 +20,7 @@ import { useAuth } from '../context/AuthContext';
 import { useSettings } from '../context/SettingsContext';
 import { soundEngine } from '../utils/audio';
 import { loadLogsFromStorage } from '../data/astronautLogbookData';
+import { PersonalBackgroundSettings } from './PersonalBackgroundSettings';
 
 type AuthTab = 'email' | 'phone' | 'providers';
 
@@ -241,7 +242,7 @@ export const AuthModal: React.FC = () => {
 
         {/* SIGNED-IN VIEW */}
         {user ? (
-          <div className="space-y-5">
+          <div className="space-y-5 max-h-[72vh] overflow-y-auto pr-1">
             <div
               className={`p-4 rounded-xl border ${
                 isLight
@@ -333,6 +334,9 @@ export const AuthModal: React.FC = () => {
                 <span>Synchroniser</span>
               </button>
             </div>
+
+            {/* Fond d'écran personnel lié à cet AstroCompte */}
+            <PersonalBackgroundSettings />
 
             {errorMsg && (
               <div className="p-3 rounded-xl bg-rose-950/50 border border-rose-500/40 text-rose-200 text-xs flex items-start gap-2">

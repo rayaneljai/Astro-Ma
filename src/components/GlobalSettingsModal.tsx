@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useSettings, ThemeMode, TextSize } from '../context/SettingsContext';
 import { soundEngine } from '../utils/audio';
+import { PersonalBackgroundSettings } from './PersonalBackgroundSettings';
 
 interface GlobalSettingsModalProps {
   isOpen: boolean;
@@ -321,6 +322,11 @@ export const GlobalSettingsModal: React.FC<GlobalSettingsModalProps> = ({
                 </button>
               </div>
             </div>
+          </div>
+
+          {/* 3. SECTION FOND D'ÉCRAN PERSONNEL */}
+          <div className="pt-4 border-t border-slate-200 dark:border-slate-800/80">
+            <PersonalBackgroundSettings />
           </div>
 
           {/* 4. SECTION AUDIO */}

@@ -1,5 +1,15 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { Mic, MicOff, HelpCircle, X, CornerDownLeft, CheckCircle2, AlertCircle } from 'lucide-react';
+import {
+  Mic,
+  MicOff,
+  HelpCircle,
+  X,
+  CornerDownLeft,
+  CheckCircle2,
+  AlertCircle,
+  ChevronUp,
+  ChevronDown,
+} from 'lucide-react';
 import { ActiveView } from './MainMenu';
 import { useSettings } from '../context/SettingsContext';
 import { soundEngine } from '../utils/audio';
@@ -103,6 +113,19 @@ const VOICE_ROUTE_RULES: VoiceRouteRule[] = [
     label: 'Glossaire Spatial',
     example: 'Ouvrir le glossaire spatial',
     keywords: ['glossaire', 'dictionnaire', 'definitions', 'termes', 'lexique'],
+  },
+  {
+    view: 'ar-orbits',
+    label: 'Réalité Augmentée Orbites Planétaires',
+    example: 'Superposer les orbites en réalité augmentée',
+    keywords: [
+      'orbites en ra',
+      'orbites ra',
+      'ar orbites',
+      'orbites camera',
+      'mode ra',
+      'planetes en realite augmentee',
+    ],
   },
   {
     view: 'ar-constellations',
@@ -257,6 +280,7 @@ export const VoiceNavigationController: React.FC<VoiceNavigationControllerProps>
   const { effectiveTheme } = useSettings();
   const isLight = effectiveTheme === 'light';
 
+  const [isExpanded, setIsExpanded] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [isHelpOpen, setIsHelpOpen] = useState(false);
   const [helpTab, setHelpTab] = useState<'nav' | '3d'>(
@@ -450,13 +474,10 @@ export const VoiceNavigationController: React.FC<VoiceNavigationControllerProps>
     executeSpokenText(cmd);
   };
 
-  const positionClass =
-    activeView === 'simulation' || activeView === 'time-traveler'
-      ? 'bottom-24 right-5 sm:right-6'
-      : 'bottom-5 right-5 sm:right-6';
+  const showFullBar = isExpanded || isListening || isHelpOpen;
 
   return (
-    <div className={`fixed ${positionClass} z-[9990] flex flex-col items-end gap-2.5 hide-in-astrophoto`}>
+    <div className="fixed bottom-0 left-1/2 -translate-x-1/2 z-[9990] flex flex-col items-center gap-2 hide-in-astrophoto">
       {/* Live Transcript or Navigation Feedback Toast */}
       {(isListening || feedback) && (
         <div
@@ -628,47 +649,90 @@ export const VoiceNavigationController: React.FC<VoiceNavigationControllerProps>
         </div>
       )}
 
-      {/* Main Compact Voice Control Bar */}
-      <div
-        className={`flex items-center gap-1.5 p-1.5 rounded-full border shadow-xl backdrop-blur-md ${
-          isLight
-            ? 'bg-white/95 border-slate-300 text-slate-800'
-            : 'bg-slate-950/90 border-cyan-500/40 text-slate-100'
-        }`}
-      >
-        <button
-          type="button"
-          onClick={startListening}
-          className={`flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-orbitron font-semibold transition-all cursor-pointer whitespace-nowrap ${
-            isListening
-              ? 'bg-rose-500 text-white shadow-md'
-              : 'bg-cyan-500 hover:bg-cyan-400 text-slate-950'
+      {/* Main Retractable Bottom-Center Voice Control */}
+      {showFullBar ? (
+        <div
+          className={`mb-2.5 flex items-center gap-1.5 p-1.5 rounded-full border shadow-xl backdrop-blur-md ${
+            isLight
+              ? 'bg-white/95 border-slate-300 text-slate-800'
+              : 'bg-slate-950/90 border-cyan-500/40 text-slate-100'
           }`}
-          title="Activer la navigation vocale en français"
         >
-          {isListening ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
-          <span>{isListening ? 'Écoute...' : 'Voix'}</span>
-        </button>
+          <button
+            type="button"
+            onClick={startListening}
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-orbitron font-semibold transition-all cursor-pointer whitespace-nowrap ${
+              isListening
+                ? 'bg-rose-500 text-white shadow-md'
+                : 'bg-cyan-500 hover:bg-cyan-400 text-slate-950'
+            }`}
+            title="Activer la navigation vocale en français"
+          >
+            {isListening ? (
+              <MicOff className="w-3.5 h-3.5" />
+            ) : (
+              <Mic className="w-3.5 h-3.5" />
+            )}
+            <span>{isListening ? 'Écoute...' : 'Voix'}</span>
+          </button>
 
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.playClickSound();
+              setIsHelpOpen((v) => !v);
+            }}
+            className={`p-2 rounded-full transition-colors cursor-pointer ${
+              isHelpOpen
+                ? 'bg-cyan-500/20 text-cyan-400'
+                : isLight
+                  ? 'text-slate-600 hover:bg-slate-100'
+                  : 'text-slate-300 hover:bg-slate-800'
+            }`}
+            title="Commandes vocales disponibles"
+            aria-label="Commandes vocales disponibles"
+          >
+            <HelpCircle className="w-4 h-4" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.playClickSound();
+              setIsHelpOpen(false);
+              setIsExpanded(false);
+            }}
+            className={`p-2 rounded-full transition-colors cursor-pointer ${
+              isLight
+                ? 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'
+                : 'text-slate-400 hover:text-white hover:bg-slate-800'
+            }`}
+            title="Réduire la reconnaissance vocale"
+            aria-label="Réduire la reconnaissance vocale"
+          >
+            <ChevronDown className="w-4 h-4" />
+          </button>
+        </div>
+      ) : (
         <button
           type="button"
           onClick={() => {
             soundEngine.playClickSound();
-            setIsHelpOpen((v) => !v);
+            setIsExpanded(true);
           }}
-          className={`p-2 rounded-full transition-colors cursor-pointer ${
-            isHelpOpen
-              ? 'bg-cyan-500/20 text-cyan-400'
-              : isLight
-                ? 'text-slate-600 hover:bg-slate-100'
-                : 'text-slate-300 hover:bg-slate-800'
+          className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-t-xl border border-b-0 shadow-lg backdrop-blur-md text-[11px] font-orbitron font-semibold tracking-wide transition-all cursor-pointer ${
+            isLight
+              ? 'bg-white/95 border-slate-300 text-slate-700 hover:bg-white hover:pb-2'
+              : 'bg-slate-950/90 border-cyan-500/35 text-cyan-200 hover:bg-slate-900 hover:border-cyan-400/70 hover:pb-2'
           }`}
-          title="Commandes vocales disponibles"
-          aria-label="Commandes vocales disponibles"
+          title="Afficher la reconnaissance vocale"
+          aria-label="Afficher la reconnaissance vocale"
         >
-          <HelpCircle className="w-4 h-4" />
+          <ChevronUp className="w-3.5 h-3.5 opacity-80" />
+          <Mic className="w-3.5 h-3.5 text-cyan-400" />
+          <span>Voix</span>
         </button>
-      </div>
+      )}
     </div>
   );
 };

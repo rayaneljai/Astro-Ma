@@ -14,6 +14,7 @@ import {
   X,
   CheckCircle2,
   RotateCcw,
+  Orbit,
 } from 'lucide-react';
 import {
   AR_CONSTELLATIONS,
@@ -40,6 +41,7 @@ import { soundEngine } from '../utils/audio';
 
 interface ArConstellationsModalProps {
   onBack: () => void;
+  onOpenArOrbits?: () => void;
 }
 
 interface CentroidMarker {
@@ -65,6 +67,7 @@ const COMPASS_TARGETS: Array<{ label: string; az: number; alt: number }> = [
 
 export const ArConstellationsModal: React.FC<ArConstellationsModalProps> = ({
   onBack,
+  onOpenArOrbits,
 }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -945,6 +948,20 @@ export const ArConstellationsModal: React.FC<ArConstellationsModalProps> = ({
 
           {/* Right: Camera, GPS, Gyroscope & Settings Controls */}
           <div className="flex flex-wrap items-center gap-2 pointer-events-auto">
+            {onOpenArOrbits && (
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playClickSound();
+                  onOpenArOrbits();
+                }}
+                className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-950/85 border border-emerald-500/60 hover:border-emerald-300 text-emerald-200 text-xs font-orbitron font-semibold backdrop-blur-md cursor-pointer"
+                title="Superposer les orbites des planètes sur la caméra"
+              >
+                <Orbit className="w-3.5 h-3.5 text-emerald-400" />
+                <span className="hidden sm:inline">Orbites RA</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {

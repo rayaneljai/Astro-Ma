@@ -29,6 +29,7 @@ import {
   Download,
   Trash2,
   FileDown,
+  Box,
 } from 'lucide-react';
 import { PLANETS_DATA, PlanetData } from '../data/solarSystemData';
 import {
@@ -67,6 +68,10 @@ import {
   loadImageAsPdfJpeg,
   PdfEmbeddedImage,
 } from '../utils/pdfExporter';
+import {
+  exportCosmosBodyModelToGltf,
+  exportPlanetModelToGltf,
+} from '../utils/planetaryGltfExporter';
 import { NasaBodyImageCard } from './NasaBodyImageCard';
 import {
   ResolvedNasaBodyImage,
@@ -170,6 +175,9 @@ export const PlanetaryInfoModal: React.FC<PlanetaryInfoModalProps> = ({
   const [copiedDesc, setCopiedDesc] = useState<boolean>(false);
   const [pdfExported, setPdfExported] = useState<boolean>(false);
   const [pdfGenerating, setPdfGenerating] = useState<boolean>(false);
+  const [gltfExported, setGltfExported] = useState<boolean>(false);
+  const [gltfGenerating, setGltfGenerating] = useState<boolean>(false);
+  const [gltfError, setGltfError] = useState<string | null>(null);
   const [resolvedNasaImages, setResolvedNasaImages] = useState<Record<string, ResolvedNasaBodyImage | null>>({});
   const [isBrowserOnline, setIsBrowserOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true
@@ -1558,7 +1566,72 @@ export const PlanetaryInfoModal: React.FC<PlanetaryInfoModalProps> = ({
                     </>
                   )}
                 </button>
+
+                <button
+                  type="button"
+                  disabled={gltfGenerating}
+                  onClick={async () => {
+                    if (gltfGenerating) return;
+                    soundEngine.playClickSound();
+                    setGltfError(null);
+                    setGltfGenerating(true);
+                    try {
+                      if (activeCategory === 'planets') {
+                        await exportPlanetModelToGltf(currentPlanet, isEn);
+                      } else if (currentCosmosEntry) {
+                        await exportCosmosBodyModelToGltf(currentCosmosEntry, isEn);
+                      } else {
+                        return;
+                      }
+                      setGltfExported(true);
+                      window.setTimeout(() => setGltfExported(false), 2400);
+                    } catch {
+                      setGltfError(
+                        isEn
+                          ? '3D GLTF export failed.'
+                          : "L'export 3D GLTF a échoué."
+                      );
+                      window.setTimeout(() => setGltfError(null), 3500);
+                    } finally {
+                      setGltfGenerating(false);
+                    }
+                  }}
+                  title={
+                    isEn
+                      ? 'Export a simplified 3D model (.gltf) with embedded procedural textures'
+                      : 'Exporter un modèle 3D simplifié (.gltf) avec textures intégrées'
+                  }
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-orbitron font-bold transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60 ${
+                    gltfExported
+                      ? 'bg-emerald-600/20 border-emerald-500 text-emerald-400'
+                      : isLight
+                      ? 'bg-cyan-50 border-cyan-400 text-cyan-900 hover:bg-cyan-100'
+                      : 'bg-cyan-950/60 border-cyan-500/60 text-cyan-200 hover:bg-cyan-900/70 hover:text-white'
+                  }`}
+                >
+                  {gltfExported ? (
+                    <>
+                      <Check className="w-3.5 h-3.5" />
+                      <span>{isEn ? 'GLTF Exported' : 'GLTF exporté !'}</span>
+                    </>
+                  ) : gltfGenerating ? (
+                    <>
+                      <Box className="w-3.5 h-3.5 animate-pulse" />
+                      <span>{isEn ? '3D...' : 'Export 3D...'}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Box className="w-3.5 h-3.5" />
+                      <span>{isEn ? '3D Model (.gltf)' : 'Modèle 3D (.gltf)'}</span>
+                    </>
+                  )}
+                </button>
               </div>
+              {gltfError && (
+                <p className="mt-2 text-xs text-rose-400" role="alert">
+                  {gltfError}
+                </p>
+              )}
             </div>
 
             {/* Voice Synthesis Audio Narration Panel */}

@@ -3,7 +3,7 @@ import http from 'http';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import dotenv from 'dotenv';
 import path from 'path';
-import { createServer as createViteServer } from 'vite';
+import fs from 'fs';
 import { registerAuthRoutes } from './server/auth';
 import { registerNasaRoutes } from './server/nasa';
 import {
@@ -30,6 +30,11 @@ registerNasaRoutes(app);
 registerTeamChallengeRoutes(app);
 registerCommunityChallengeRoutes(app);
 registerSharedObservationRoutes(app);
+
+// Health check endpoint for hosting & publishing readiness probes
+app.get('/api/health', (_req: Request, res: Response) => {
+  res.json({ status: 'ok', uptime: Math.round(process.uptime()) });
+});
 
 // Initialize Gemini SDK with required User-Agent header per @google/genai guidelines
 const apiKey = process.env.GEMINI_API_KEY;
@@ -771,13 +776,36 @@ app.get('/api/astronomy-stats', (_req: Request, res: Response) => {
 });
 
 async function startServer() {
-  const isProd = process.env.NODE_ENV === 'production';
+  const distCandidate = path.resolve(import.meta.dirname || process.cwd(), 'dist');
+  const distPath = fs.existsSync(path.join(distCandidate, 'index.html'))
+    ? distCandidate
+    : path.resolve(process.cwd(), 'dist');
+  const hasBuiltClient = fs.existsSync(path.join(distPath, 'index.html'));
+  const isProd =
+    process.env.NODE_ENV === 'production' ||
+    (process.env.NODE_ENV !== 'development' && hasBuiltClient);
+
   const server = http.createServer(app);
   setupTeamChallengesWs(server);
   setupCommunityChallengesWs(server);
   setupSharedObservationWs(server);
 
+  // Return JSON 404 for unknown API endpoints instead of falling through to SPA HTML
+  app.use('/api', (_req: Request, res: Response) => {
+    res.status(404).json({ error: 'API endpoint not found' });
+  });
+
+  // Safe error handler for malformed JSON bodies or unexpected route errors
+  app.use((err: Error & { status?: number }, _req: Request, res: Response, _next: () => void) => {
+    const status = typeof err.status === 'number' && err.status >= 400 && err.status < 600 ? err.status : 500;
+    console.error('Server request error:', err.message);
+    if (!res.headersSent) {
+      res.status(status).json({ error: status === 400 ? 'Invalid request payload' : 'Internal server error' });
+    }
+  });
+
   if (!isProd) {
+    const { createServer: createViteServer } = await import('vite');
     const disableHmr = process.env.DISABLE_HMR === 'true';
     const vite = await createViteServer({
       server: {
@@ -806,15 +834,14 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    const distPath = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distPath));
+    app.use(express.static(distPath, { maxAge: '1h', index: false }));
     app.get('*', (_req: Request, res: Response) => {
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }
 
   server.listen(PORT, '0.0.0.0', () => {
-    console.log(`Astro-Ma server running on port ${PORT}`);
+    console.log(`Astro-Ma server running on port ${PORT} (${isProd ? 'production' : 'development'})`);
   });
 }
 
