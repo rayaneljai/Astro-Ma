@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Maximize2 } from 'lucide-react';
 import { CosmosInfographicEntry } from '../data/cosmosInfographicsData';
 import { Language } from '../utils/i18n';
@@ -23,6 +23,11 @@ export const CosmosInfographicPoster: React.FC<CosmosInfographicPosterProps> = (
   const classification = isEn ? entry.classificationEn : entry.classification;
   const sizeSummary = isEn ? entry.sizeSummaryEn : entry.sizeSummary;
   const distanceSummary = isEn ? entry.distanceLabelEn : entry.distanceLabel;
+  const [imgFailed, setImgFailed] = useState<boolean>(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [entry.posterImage]);
 
   const renderCelestialIllustration = () => {
     const uid = entry.id.replace(/[^a-zA-Z0-9]/g, '');
@@ -415,6 +420,42 @@ export const CosmosInfographicPoster: React.FC<CosmosInfographicPosterProps> = (
       </svg>
     );
   };
+
+  if (entry.posterImage && !imgFailed) {
+    return (
+      <div className="flex flex-col gap-2 w-full">
+        <div
+          className="relative rounded-2xl overflow-hidden border-2 shadow-2xl bg-black"
+          style={{ borderColor: `${entry.accentColor}88` }}
+        >
+          <div className="relative group">
+            <img
+              src={entry.posterImage}
+              alt={isEn ? `${displayName} infographic` : `Infographie de ${displayName}`}
+              loading="lazy"
+              onError={() => setImgFailed(true)}
+              className={`w-full h-auto object-contain ${
+                isLightbox
+                  ? 'max-h-[85vh] mx-auto'
+                  : 'cursor-zoom-in group-hover:scale-[1.01] transition-transform duration-200'
+              }`}
+              onClick={onExpandLightbox}
+            />
+            {!isLightbox && onExpandLightbox && (
+              <button
+                type="button"
+                onClick={onExpandLightbox}
+                className="absolute bottom-3 right-3 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-950/85 border border-slate-700 text-xs text-slate-200 hover:text-white backdrop-blur-md cursor-pointer opacity-90 hover:opacity-100 transition-opacity"
+              >
+                <Maximize2 className="w-3.5 h-3.5" />
+                <span>{isEn ? 'Expand infographic' : "Agrandir l'infographie"}</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-2 w-full">

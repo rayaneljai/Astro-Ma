@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as d3 from 'd3';
+import { transition as ensureD3Transition, interrupt as ensureD3Interrupt } from 'd3-transition';
 import { Thermometer, Layers, Activity } from 'lucide-react';
 import { PLANETS_DATA, PlanetData } from '../data/solarSystemData';
 import { soundEngine } from '../utils/audio';
@@ -174,6 +175,68 @@ interface PlanetTemperatureChartProps {
 
 type ChartMode = 'profile' | 'comparison';
 type TempUnit = 'C' | 'K';
+
+// Ensure d3-transition stays bundled under aggressive tree-shaking (Vite 8 / Rolldown)
+// because the `d3` umbrella package declares "sideEffects": false.
+const D3_TRANSITION_AVAILABLE =
+  typeof ensureD3Transition === 'function' && typeof ensureD3Interrupt === 'function';
+
+function isTransitionableSelection<
+  GElement extends d3.BaseType,
+  Datum,
+  PElement extends d3.BaseType,
+  PDatum
+>(
+  selection: d3.Selection<GElement, Datum, PElement, PDatum> | null | undefined
+): selection is d3.Selection<GElement, Datum, PElement, PDatum> {
+  return (
+    Boolean(selection) &&
+    typeof selection?.empty === 'function' &&
+    !selection.empty() &&
+    typeof (selection as unknown as { transition?: unknown }).transition === 'function'
+  );
+}
+
+function prefersReducedMotion(): boolean {
+  if (typeof document === 'undefined') return false;
+  return document.documentElement.classList.contains('reduced-motion');
+}
+
+function applySafeAttrTransition<
+  GElement extends d3.BaseType,
+  Datum,
+  PElement extends d3.BaseType,
+  PDatum
+>(
+  selection: d3.Selection<GElement, Datum, PElement, PDatum> | null | undefined,
+  durationMs: number,
+  targetAttrName: string,
+  targetValue:
+    | string
+    | number
+    | boolean
+    | null
+    | d3.ValueFn<GElement, Datum, string | number | boolean | null>,
+  easeFn?: (normalizedTime: number) => number
+): void {
+  if (!selection || typeof selection.empty !== 'function' || selection.empty()) {
+    return;
+  }
+
+  if (D3_TRANSITION_AVAILABLE && !prefersReducedMotion() && isTransitionableSelection(selection)) {
+    const tr = selection.transition().duration(durationMs);
+    if (easeFn && typeof tr.ease === 'function') {
+      tr.ease(easeFn);
+    }
+    tr.attr(targetAttrName, targetValue as d3.ValueFn<GElement, Datum, string | number | boolean | null>);
+    return;
+  }
+
+  selection.attr(
+    targetAttrName,
+    targetValue as d3.ValueFn<GElement, Datum, string | number | boolean | null>
+  );
+}
 
 export const PlanetTemperatureChart: React.FC<PlanetTemperatureChartProps> = ({
   planet,
@@ -364,14 +427,13 @@ export const PlanetTemperatureChart: React.FC<PlanetTemperatureChartProps> = ({
         .y((d) => y(toDisplayVal(d.tempC)))
         .curve(d3.curveCatmullRom.alpha(0.55));
 
-      g.append('path')
+      const areaPath = g
+        .append('path')
         .datum(data)
         .attr('fill', `url(#${gradId})`)
         .attr('d', areaGen)
-        .attr('opacity', 0)
-        .transition()
-        .duration(420)
-        .attr('opacity', 1);
+        .attr('opacity', 0);
+      applySafeAttrTransition(areaPath, 420, 'opacity', 1);
 
       const linePath = g
         .append('path')
@@ -382,15 +444,17 @@ export const PlanetTemperatureChart: React.FC<PlanetTemperatureChartProps> = ({
         .attr('stroke-linecap', 'round')
         .attr('d', lineGen);
 
-      const totalLength = linePath.node()?.getTotalLength() || 0;
+      let totalLength = 0;
+      try {
+        totalLength = linePath.node()?.getTotalLength() || 0;
+      } catch {
+        totalLength = 0;
+      }
       if (totalLength > 0) {
-        linePath
+        const dashPath = linePath
           .attr('stroke-dasharray', `${totalLength} ${totalLength}`)
-          .attr('stroke-dashoffset', totalLength)
-          .transition()
-          .duration(550)
-          .ease(d3.easeCubicOut)
-          .attr('stroke-dashoffset', 0);
+          .attr('stroke-dashoffset', totalLength);
+        applySafeAttrTransition(dashPath, 550, 'stroke-dashoffset', 0, d3.easeCubicOut);
       }
 
       // Data node dots
@@ -609,7 +673,7 @@ export const PlanetTemperatureChart: React.FC<PlanetTemperatureChartProps> = ({
         );
 
       // Min -> Max thermal span bar
-      rowGroups
+      const rangeBars = rowGroups
         .append('rect')
         .attr('x', (r) => x(r.min))
         .attr('y', (r) => (y(r.planet.id) ?? 0) + y.bandwidth() * 0.25)
@@ -619,10 +683,10 @@ export const PlanetTemperatureChart: React.FC<PlanetTemperatureChartProps> = ({
         .attr('fill-opacity', (r) => (r.planet.id === planet.id ? 0.85 : 0.42))
         .attr('stroke', (r) => (r.planet.id === planet.id ? '#ffffff' : r.color))
         .attr('stroke-width', (r) => (r.planet.id === planet.id ? 1.2 : 0.6))
-        .attr('width', 0)
-        .transition()
-        .duration(450)
-        .attr('width', (r) => Math.max(6, x(r.max) - x(r.min)));
+        .attr('width', 0);
+      applySafeAttrTransition(rangeBars, 450, 'width', (r) =>
+        Math.max(6, x(r.max) - x(r.min))
+      );
 
       // Average temperature marker diamond
       rowGroups

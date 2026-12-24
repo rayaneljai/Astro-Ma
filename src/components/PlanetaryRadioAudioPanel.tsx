@@ -1,10 +1,11 @@
 import React, { useEffect, useRef } from 'react';
-import { X, Radio, Shuffle, Crosshair, Waves } from 'lucide-react';
+import { X, Radio, Shuffle, Crosshair, Waves, Satellite, Volume2 } from 'lucide-react';
 import {
   ORDERED_BODY_IDS,
   PLANETARY_DRONE_PROFILES,
   PlanetaryDroneStatus,
   PlanetaryDroneSynth,
+  SoundscapeLayerMode,
 } from '../utils/planetaryDroneSynth';
 import { soundEngine } from '../utils/audio';
 
@@ -15,9 +16,11 @@ interface PlanetaryRadioAudioPanelProps {
   volume: number;
   radioMix: number;
   orbitalMix: number;
+  layerMode: SoundscapeLayerMode;
   onChangeVolume: (val: number) => void;
   onChangeRadioMix: (val: number) => void;
   onChangeOrbitalMix: (val: number) => void;
+  onChangeLayerMode: (mode: SoundscapeLayerMode) => void;
   onSelectBody: (bodyId: string | null) => void;
   onFocusBody?: (bodyId: string) => void;
   onSyncStatus: () => void;
@@ -31,9 +34,11 @@ export const PlanetaryRadioAudioPanel: React.FC<PlanetaryRadioAudioPanelProps> =
   volume,
   radioMix,
   orbitalMix,
+  layerMode,
   onChangeVolume,
   onChangeRadioMix,
   onChangeOrbitalMix,
+  onChangeLayerMode,
   onSelectBody,
   onFocusBody,
   onSyncStatus,
@@ -43,14 +48,15 @@ export const PlanetaryRadioAudioPanel: React.FC<PlanetaryRadioAudioPanelProps> =
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const profile = status.profile;
 
-  // Live Web Audio waveform oscilloscope
+  // Dual live Web Audio visualizer: radio spectrum bars + waveform oscilloscope
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const buffer = new Uint8Array(new ArrayBuffer(128));
+    const timeBuf = new Uint8Array(new ArrayBuffer(128));
+    const freqBuf = new Uint8Array(new ArrayBuffer(128));
     let rafId = 0;
 
     const draw = () => {
@@ -59,22 +65,36 @@ export const PlanetaryRadioAudioPanel: React.FC<PlanetaryRadioAudioPanelProps> =
       ctx.clearRect(0, 0, w, h);
 
       // Subtle midline
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.18)';
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(0, h / 2);
       ctx.lineTo(w, h / 2);
       ctx.stroke();
 
-      const hasData = synthRef.current?.getAnalyserData(buffer) ?? false;
+      const hasFreq = synthRef.current?.getFrequencyData(freqBuf) ?? false;
+      if (hasFreq) {
+        const barCount = 32;
+        const gap = 2;
+        const barW = (w - gap * (barCount - 1)) / barCount;
+        ctx.fillStyle = `${profile.color}40`;
+        for (let b = 0; b < barCount; b++) {
+          const bin = Math.min(freqBuf.length - 1, Math.floor(b * 2.2));
+          const mag = freqBuf[bin] / 255;
+          const barH = Math.max(2, mag * (h * 0.85));
+          ctx.fillRect(b * (barW + gap), h - barH, barW, barH);
+        }
+      }
+
+      const hasData = synthRef.current?.getAnalyserData(timeBuf) ?? false;
       ctx.strokeStyle = profile.color;
       ctx.lineWidth = 2;
       ctx.beginPath();
 
-      for (let i = 0; i < buffer.length; i++) {
-        const x = (i / (buffer.length - 1)) * w;
-        const normalized = hasData ? (buffer[i] - 128) / 128 : 0;
-        const y = h / 2 + normalized * (h * 0.44);
+      for (let i = 0; i < timeBuf.length; i++) {
+        const x = (i / (timeBuf.length - 1)) * w;
+        const normalized = hasData ? (timeBuf[i] - 128) / 128 : 0;
+        const y = h / 2 + normalized * (h * 0.42);
         if (i === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       }
@@ -89,8 +109,14 @@ export const PlanetaryRadioAudioPanel: React.FC<PlanetaryRadioAudioPanelProps> =
 
   const isManual = status.lockedBodyId !== null;
 
+  const modes: Array<{ id: SoundscapeLayerMode; labelFr: string; labelEn: string }> = [
+    { id: 'mix', labelFr: 'Mix complet', labelEn: 'Full mix' },
+    { id: 'radio-only', labelFr: 'Ondes sondes', labelEn: 'Probe radio' },
+    { id: 'acoustic-only', labelFr: 'Acoustique', labelEn: 'Acoustic' },
+  ];
+
   return (
-    <div className="fixed top-16 left-3 sm:left-5 z-30 w-[min(23rem,calc(100vw-1.5rem))] max-h-[calc(100vh-8rem)] overflow-y-auto rounded-2xl bg-slate-950/85 backdrop-blur-xl border border-teal-400/40 p-4 shadow-2xl text-slate-100 space-y-3">
+    <div className="fixed top-16 left-3 sm:left-5 z-30 w-[min(24rem,calc(100vw-1.5rem))] max-h-[calc(100vh-8rem)] overflow-y-auto rounded-2xl bg-slate-950/88 backdrop-blur-xl border border-teal-400/40 p-4 shadow-2xl text-slate-100 space-y-3">
       {/* Header */}
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
@@ -100,7 +126,7 @@ export const PlanetaryRadioAudioPanel: React.FC<PlanetaryRadioAudioPanelProps> =
           />
           <div className="min-w-0">
             <div className="text-[10px] font-mono uppercase tracking-wider text-teal-300/90">
-              {isEn ? 'Radio & orbital synth' : 'Ondes radio & fréquences orbitales'}
+              {isEn ? 'Planetary soundscape' : 'Ambiance sonore planétaire'}
             </div>
             <div className="text-sm font-orbitron font-bold text-white truncate">
               {isEn ? profile.labelEn : profile.labelFr}
@@ -117,7 +143,7 @@ export const PlanetaryRadioAudioPanel: React.FC<PlanetaryRadioAudioPanelProps> =
         </button>
       </div>
 
-      {/* Mode toggle: Auto (3D proximity) vs Manual planet */}
+      {/* Mode toggle: Auto (3D proximity) vs Locked planet */}
       <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-900/90 border border-slate-800">
         <button
           type="button"
@@ -145,7 +171,7 @@ export const PlanetaryRadioAudioPanel: React.FC<PlanetaryRadioAudioPanelProps> =
               : 'text-slate-400 hover:text-white'
           }`}
         >
-          {isEn ? 'Locked planet' : 'Astre verrouillé'}
+          {isEn ? 'Locked body' : 'Astre verrouillé'}
         </button>
       </div>
 
@@ -179,15 +205,49 @@ export const PlanetaryRadioAudioPanel: React.FC<PlanetaryRadioAudioPanelProps> =
         })}
       </div>
 
-      {/* Live Web Audio oscilloscope */}
+      {/* Listening layer mode switcher */}
+      <div className="grid grid-cols-3 gap-1">
+        {modes.map((m) => (
+          <button
+            key={m.id}
+            type="button"
+            onClick={() => {
+              soundEngine.playClickSound();
+              onChangeLayerMode(m.id);
+            }}
+            className={`py-1.5 px-2 rounded-lg border text-[10px] font-semibold transition-colors cursor-pointer ${
+              layerMode === m.id
+                ? 'bg-sky-500/25 border-sky-400 text-sky-200'
+                : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-white'
+            }`}
+          >
+            {isEn ? m.labelEn : m.labelFr}
+          </button>
+        ))}
+      </div>
+
+      {/* Dual Web Audio visualizer (spectrum + waveform) */}
       <div className="rounded-xl bg-slate-950/90 border border-slate-800 px-2 py-1.5">
         <canvas
           ref={canvasRef}
-          width={320}
-          height={48}
-          className="w-full h-12 block"
+          width={340}
+          height={56}
+          className="w-full h-14 block"
           aria-hidden="true"
         />
+      </div>
+
+      {/* Spacecraft Mission Badge */}
+      <div className="rounded-xl bg-sky-950/35 border border-sky-500/30 px-2.5 py-2 flex items-start gap-2">
+        <Satellite className="w-3.5 h-3.5 text-sky-400 shrink-0 mt-0.5" />
+        <div className="min-w-0">
+          <div className="text-[10px] text-sky-300/90 font-semibold">
+            {isEn ? 'Reference space probes' : 'Sondes & missions de référence'}
+          </div>
+          <div className="text-[11px] font-mono text-white leading-snug">
+            {profile.spacecraftMission}
+          </div>
+        </div>
       </div>
 
       {/* Scientific frequency & radio telemetry */}
@@ -216,16 +276,28 @@ export const PlanetaryRadioAudioPanel: React.FC<PlanetaryRadioAudioPanelProps> =
         </div>
       </div>
 
-      <p className="text-[11px] text-slate-300 leading-relaxed">
-        {isEn ? profile.radioSourceEn : profile.radioSourceFr}
-      </p>
+      {/* Acoustic Modeling Card */}
+      <div className="rounded-xl bg-slate-900/60 border border-slate-800/90 px-2.5 py-2 space-y-1">
+        <div className="flex items-center justify-between gap-2 text-[10px]">
+          <span className="inline-flex items-center gap-1 font-semibold text-teal-300">
+            <Volume2 className="w-3 h-3" />
+            <span>{isEn ? 'Acoustic model' : 'Modélisation acoustique'}</span>
+          </span>
+          <span className="font-mono text-slate-400 truncate">
+            {isEn ? profile.acousticMediumEn : profile.acousticMediumFr}
+          </span>
+        </div>
+        <p className="text-[11px] text-slate-300 leading-relaxed">
+          {isEn ? profile.acousticModelEn : profile.acousticModelFr}
+        </p>
+      </div>
 
       {/* Independent mix sliders */}
       <div className="space-y-2 pt-2 border-t border-slate-800/90">
         <label className="flex items-center justify-between gap-3 text-[11px]">
-          <span className="inline-flex items-center gap-1.5 text-slate-300 w-32 shrink-0">
+          <span className="inline-flex items-center gap-1.5 text-slate-300 w-36 shrink-0">
             <Radio className="w-3.5 h-3.5 text-sky-400" />
-            <span>{isEn ? 'Radio waves' : 'Ondes radio'}</span>
+            <span>{isEn ? 'Probe radio waves' : 'Ondes des sondes'}</span>
           </span>
           <input
             type="range"
@@ -242,9 +314,9 @@ export const PlanetaryRadioAudioPanel: React.FC<PlanetaryRadioAudioPanelProps> =
         </label>
 
         <label className="flex items-center justify-between gap-3 text-[11px]">
-          <span className="inline-flex items-center gap-1.5 text-slate-300 w-32 shrink-0">
+          <span className="inline-flex items-center gap-1.5 text-slate-300 w-36 shrink-0">
             <Waves className="w-3.5 h-3.5 text-teal-400" />
-            <span>{isEn ? 'Orbital tone' : 'Fréq. orbitale'}</span>
+            <span>{isEn ? 'Acoustic / orbital' : 'Modèle acoustique'}</span>
           </span>
           <input
             type="range"
@@ -261,7 +333,7 @@ export const PlanetaryRadioAudioPanel: React.FC<PlanetaryRadioAudioPanelProps> =
         </label>
 
         <label className="flex items-center justify-between gap-3 text-[11px]">
-          <span className="text-slate-400 w-32 shrink-0">
+          <span className="text-slate-400 w-36 shrink-0">
             {isEn ? 'Master volume' : 'Volume global'}
           </span>
           <input

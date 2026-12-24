@@ -22,12 +22,15 @@ import { RocketSpaceTour3D } from './components/RocketSpaceTour3D';
 import { SatellitesExplorerModal } from './components/SatellitesExplorerModal';
 import { ArConstellationsModal } from './components/ArConstellationsModal';
 import { ArPlanetaryOrbitsModal } from './components/ArPlanetaryOrbitsModal';
+import { AstronomyArticlesModal } from './components/AstronomyArticlesModal';
 import { PlanetaryComparisonModal } from './components/PlanetaryComparisonModal';
 import { NasaNewsModal } from './components/NasaNewsModal';
 import { GreekMythologyModal } from './components/GreekMythologyModal';
 import { PdfStudioModal } from './components/PdfStudioModal';
 import { IntroLoader3D } from './components/IntroLoader3D';
 import { MenuNebulaParticles } from './components/MenuNebulaParticles';
+import { QuantumTransitionOverlay } from './components/QuantumTransitionOverlay';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { SettingsProvider, useSettings } from './context/SettingsContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import {
@@ -43,6 +46,7 @@ import {
 } from './utils/audio';
 import { Trophy, Maximize2, Minimize2 } from 'lucide-react';
 import type { NavigationAchievement } from './data/spaceAchievementsData';
+import type { FavoriteTarget } from './utils/planetaryFavorites';
 
 interface SectionErrorBoundaryProps {
   onResetToMenu: () => void;
@@ -115,6 +119,7 @@ function AppContent() {
   const [isMuted, setIsMuted] = useState<boolean>(false);
   const [isSiteFullscreen, setIsSiteFullscreen] = useState<boolean>(false);
   const [explorationTargetPlanet, setExplorationTargetPlanet] = useState<string | undefined>(undefined);
+  const [infoTarget, setInfoTarget] = useState<FavoriteTarget | null>(null);
   const [customEphemerisDateMs, setCustomEphemerisDateMs] = useState<number | undefined>(undefined);
   const [missionStartTimeMs] = useState<number>(() => {
     const storageKey = 'astroma_mission_init_ts_v1';
@@ -260,11 +265,19 @@ function AppContent() {
   const handleNavigate = (view: ActiveView) => {
     if (view === 'menu') {
       setExplorationTargetPlanet(undefined);
+      setInfoTarget(null);
+    } else if (view !== 'information') {
+      setInfoTarget(null);
     }
     if (view !== 'time-traveler') {
       setCustomEphemerisDateMs(undefined);
     }
     setActiveView(view);
+  };
+
+  const handleOpenInfoTarget = (target: FavoriteTarget) => {
+    setInfoTarget(target);
+    setActiveView('information');
   };
 
   const handleExplorePlanetSurfaceFromInfo = (planetId: string) => {
@@ -374,7 +387,7 @@ function AppContent() {
 
         {/* ALL OTHER VIEWS (Header + Content) */}
         {activeView !== 'simulation' && activeView !== 'time-traveler' && activeView !== 'rocket-tour' && activeView !== 'ar-constellations' && activeView !== 'ar-orbits' && (
-          <div className="relative z-10 flex-1 flex flex-col">
+          <div className="relative z-10 flex-1 flex flex-col astroma-quantum-view-enter">
             
             {/* Main header banner only on menu */}
             {activeView === 'menu' && (
@@ -397,6 +410,7 @@ function AppContent() {
                 onNavigate={handleNavigate}
                 onOpenPrivacy={() => handleNavigate('privacy')}
                 onOpenQuiz={() => handleNavigate('quiz')}
+                onOpenInfoTarget={handleOpenInfoTarget}
                 onExplorePlanet={(planetId) => {
                   setExplorationTargetPlanet(planetId);
                   handleNavigate('exploration');
@@ -417,6 +431,7 @@ function AppContent() {
               <PlanetaryInfoModal
                 onBack={() => handleNavigate('menu')}
                 onExploreSurface={handleExplorePlanetSurfaceFromInfo}
+                initialTarget={infoTarget}
               />
             )}
 
@@ -517,6 +532,11 @@ function AppContent() {
             {/* VIEW: ACTUALITÉS & APOD NASA (Section dédiée) */}
             {activeView === 'nasa-news' && (
               <NasaNewsModal onBack={() => handleNavigate('menu')} />
+            )}
+
+            {/* VIEW: ARTICLES D'ASTRONOMIE (NASA / ASC / ESA + Création avec sources obligatoires) */}
+            {activeView === 'articles' && (
+              <AstronomyArticlesModal onBack={() => handleNavigate('menu')} />
             )}
 
             {/* VIEW: L'ASTRONOMIE LIÉE À LA MYTHOLOGIE GRECQUE */}
@@ -638,6 +658,12 @@ function AppContent() {
           </button>
         </div>
       )}
+
+      {/* Offline PWA status banner */}
+      <OfflineIndicator />
+
+      {/* Quantum Distortion & Shooting-Star Particle Transition Overlay */}
+      <QuantumTransitionOverlay triggerKey={activeView} />
 
       {/* Full-Screen 3D Loading Intro Animation */}
       {showIntro && (

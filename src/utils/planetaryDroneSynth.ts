@@ -22,6 +22,8 @@ export type RadioSignatureKind =
   | 'deep-howl'
   | 'void';
 
+export type SoundscapeLayerMode = 'mix' | 'radio-only' | 'acoustic-only';
+
 export interface PlanetaryDroneProfile {
   id: string;
   labelFr: string;
@@ -36,6 +38,14 @@ export interface PlanetaryDroneProfile {
   radioBandLabel: string;
   radioSourceFr: string;
   radioSourceEn: string;
+  /** Space probes & instruments associated with the recorded waves */
+  spacecraftMission: string;
+  /** Propagation medium / atmospheric pressure & speed of sound */
+  acousticMediumFr: string;
+  acousticMediumEn: string;
+  /** Acoustic modeling description for this celestial body */
+  acousticModelFr: string;
+  acousticModelEn: string;
   radioKind: RadioSignatureKind;
   radioCenterHz: number;
   radioQ: number;
@@ -76,8 +86,13 @@ export const PLANETARY_DRONE_PROFILES: Record<string, PlanetaryDroneProfile> = {
     orbitalFreqHz: 126.22,
     orbitalPeriodDays: 25.4,
     radioBandLabel: '20 kHz – 100 MHz (Type III)',
-    radioSourceFr: 'Éruptions coronales et vent solaire (SONAR / STEREO)',
-    radioSourceEn: 'Coronal eruptions & solar wind (SOHO / STEREO)',
+    radioSourceFr: 'Éruptions coronales et vent solaire (SOHO / Parker / STEREO)',
+    radioSourceEn: 'Coronal eruptions & solar wind (SOHO / Parker / STEREO)',
+    spacecraftMission: 'SOHO · Parker Solar Probe · STEREO',
+    acousticMediumFr: 'Plasma dense · Héliosismologie (modes p)',
+    acousticMediumEn: 'Dense plasma · Helioseismology (p-modes)',
+    acousticModelFr: 'Transposition audible des oscillations de pression solaire (modes acoustiques p) et des sursauts radio de type III.',
+    acousticModelEn: 'Audible transposition of solar pressure oscillations (p-modes) and Type III solar radio bursts.',
     radioKind: 'solar-burst',
     radioCenterHz: 520,
     radioQ: 1.6,
@@ -104,6 +119,11 @@ export const PLANETARY_DRONE_PROFILES: Record<string, PlanetaryDroneProfile> = {
     radioBandLabel: '1 – 20 kHz (Vent solaire)',
     radioSourceFr: 'Interaction directe du vent solaire sur le champ magnétique (MESSENGER)',
     radioSourceEn: 'Direct solar wind impact on the magnetosphere (MESSENGER)',
+    spacecraftMission: 'MESSENGER · BepiColombo',
+    acousticMediumFr: 'Exosphère (vide quasi parfait)',
+    acousticMediumEn: 'Exosphere (near-vacuum)',
+    acousticModelFr: 'Aucune propagation sonore atmosphérique : modélisation par sonification du champ magnétique et résonance orbitale.',
+    acousticModelEn: 'No atmospheric sound propagation: modeled via magnetic field sonification and orbital resonance.',
     radioKind: 'magnetopause-hiss',
     radioCenterHz: 1450,
     radioQ: 4.5,
@@ -130,6 +150,11 @@ export const PLANETARY_DRONE_PROFILES: Record<string, PlanetaryDroneProfile> = {
     radioBandLabel: '100 Hz – 10 kHz (VLF)',
     radioSourceFr: 'Ondes VLF et éclairs atmosphériques captés par Pioneer Venus & Parker',
     radioSourceEn: 'VLF waves & atmospheric lightning (Pioneer Venus / Parker)',
+    spacecraftMission: 'Venera 13 · Pioneer Venus · Parker',
+    acousticMediumFr: 'CO₂ 92 bar · ~410 m/s',
+    acousticMediumEn: 'CO₂ 92 bar · ~410 m/s',
+    acousticModelFr: 'Atmosphère dense favorisant les basses fréquences : vents sulfuriques graves filtrés et sifflements VLF.',
+    acousticModelEn: 'Dense atmosphere accentuating low frequencies: deep filtered sulfuric winds and VLF whistlers.',
     radioKind: 'whistler',
     radioCenterHz: 680,
     radioQ: 2.8,
@@ -156,6 +181,11 @@ export const PLANETARY_DRONE_PROFILES: Record<string, PlanetaryDroneProfile> = {
     radioBandLabel: '100 – 600 kHz (AKR)',
     radioSourceFr: 'Rayonnement kilométrique auroral et ondes chorus magnétosphériques',
     radioSourceEn: 'Auroral kilometric radiation & magnetospheric dawn chorus',
+    spacecraftMission: 'NASA Polar · Van Allen Probes',
+    acousticMediumFr: 'N₂ / O₂ 1 bar · ~343 m/s',
+    acousticMediumEn: 'N₂ / O₂ 1 bar · ~343 m/s',
+    acousticModelFr: 'Référence acoustique terrestre (136,1 Hz orbitale) mêlée aux ondes chorus aurorales captées en orbite.',
+    acousticModelEn: 'Earth acoustic reference (136.1 Hz orbital tone) blended with auroral dawn chorus captured from orbit.',
     radioKind: 'chorus',
     radioCenterHz: 940,
     radioQ: 2.2,
@@ -182,6 +212,11 @@ export const PLANETARY_DRONE_PROFILES: Record<string, PlanetaryDroneProfile> = {
     radioBandLabel: '10 Hz – 5 kHz (Ionosphère)',
     radioSourceFr: 'Décharges de poussière et échos ionosphériques (Mars Express)',
     radioSourceEn: 'Electrostatic dust discharges & ionospheric echoes (Mars Express)',
+    spacecraftMission: 'Perseverance SuperCam · InSight · Mars Express',
+    acousticMediumFr: 'CO₂ 6 mbar · ~240 m/s',
+    acousticMediumEn: 'CO₂ 6 mbar · ~240 m/s',
+    acousticModelFr: 'Son atténué et ralenti par le CO₂ ténu (deux vitesses acoustiques selon la fréquence), d’après les micros de Perseverance et InSight.',
+    acousticModelEn: 'Attenuated sound slowed by thin CO₂ (frequency-dependent speed), inspired by Perseverance and InSight recordings.',
     radioKind: 'static-pulse',
     radioCenterHz: 460,
     radioQ: 2.6,
@@ -208,6 +243,11 @@ export const PLANETARY_DRONE_PROFILES: Record<string, PlanetaryDroneProfile> = {
     radioBandLabel: '3 – 40 MHz (DAM / HOM)',
     radioSourceFr: 'Intenses tempêtes radio modulées par la lune Io (Voyager / Juno)',
     radioSourceEn: 'Intense radio storms modulated by Io (Voyager / Juno)',
+    spacecraftMission: 'Voyager 1 & 2 · Juno Waves',
+    acousticMediumFr: 'H₂ / He haute pression · ~900 m/s (hautes couches)',
+    acousticMediumEn: 'H₂ / He high pressure · ~900 m/s (upper layers)',
+    acousticModelFr: 'Grondements infra-basses simulés de l’enveloppe d’hydrogène et puissantes tempêtes radio décamétriques déclenchées par Io.',
+    acousticModelEn: 'Simulated sub-bass rumbles of the hydrogen envelope and intense decametric storms triggered by Io.',
     radioKind: 'decametric',
     radioCenterHz: 320,
     radioQ: 3.1,
@@ -234,6 +274,11 @@ export const PLANETARY_DRONE_PROFILES: Record<string, PlanetaryDroneProfile> = {
     radioBandLabel: '50 kHz – 1,2 MHz (SKR)',
     radioSourceFr: 'Rayonnement kilométrique de Saturne enregistré par la sonde Cassini',
     radioSourceEn: 'Saturn Kilometric Radiation recorded by Cassini',
+    spacecraftMission: 'Cassini RPWS · Voyager 1',
+    acousticMediumFr: 'H₂ / He · ~750 m/s (sommets nuageux)',
+    acousticMediumEn: 'H₂ / He · ~750 m/s (cloud tops)',
+    acousticModelFr: 'Synthèse inspirée des célèbres balayages SKR enregistrés par l’instrument RPWS de Cassini au-dessus des aurores et des anneaux.',
+    acousticModelEn: 'Synthesis inspired by the haunting SKR sweeps captured by Cassini RPWS above Saturn’s auroras and rings.',
     radioKind: 'skr-sweep',
     radioCenterHz: 820,
     radioQ: 3.4,
@@ -260,6 +305,11 @@ export const PLANETARY_DRONE_PROFILES: Record<string, PlanetaryDroneProfile> = {
     radioBandLabel: '100 – 800 kHz (UKR)',
     radioSourceFr: 'Émissions asymétriques du champ incliné à 59° (Voyager 2)',
     radioSourceEn: 'Asymmetric emissions from the 59°-tilted dipole (Voyager 2)',
+    spacecraftMission: 'Voyager 2 PWS',
+    acousticMediumFr: 'H₂ / He / CH₄ · atmosphère glacée',
+    acousticMediumEn: 'H₂ / He / CH₄ · cryogenic atmosphere',
+    acousticModelFr: 'Ondes radio pulsées asymétriques dues à l’axe magnétique fortement incliné, transposées sur une résonance orbitale cristalline.',
+    acousticModelEn: 'Asymmetric pulsed radio waves from the sharply tilted magnetic axis, layered over a crystalline orbital resonance.',
     radioKind: 'tilted-hiss',
     radioCenterHz: 1120,
     radioQ: 3.6,
@@ -286,6 +336,11 @@ export const PLANETARY_DRONE_PROFILES: Record<string, PlanetaryDroneProfile> = {
     radioBandLabel: '50 kHz – 1,3 MHz (NKR)',
     radioSourceFr: 'Bouffées radio polaires et tempêtes glaciales (Voyager 2)',
     radioSourceEn: 'Polar radio bursts and cryogenic storms (Voyager 2)',
+    spacecraftMission: 'Voyager 2 PWS',
+    acousticMediumFr: 'H₂ / He / CH₄ · vents > 2 100 km/h',
+    acousticMediumEn: 'H₂ / He / CH₄ · winds > 2,100 km/h',
+    acousticModelFr: 'Modélisation des vents supersoniques abyssaux et rafales radio polaires observées lors du survol de 1989.',
+    acousticModelEn: 'Model of supersonic abyssal winds and polar radio bursts recorded during the 1989 flyby.',
     radioKind: 'deep-howl',
     radioCenterHz: 540,
     radioQ: 3.8,
@@ -312,6 +367,11 @@ export const PLANETARY_DRONE_PROFILES: Record<string, PlanetaryDroneProfile> = {
     radioBandLabel: '2 – 3 kHz (Héliopause)',
     radioSourceFr: 'Ondes de plasma interstellaires captées par Voyager 1',
     radioSourceEn: 'Interstellar plasma waves recorded by Voyager 1',
+    spacecraftMission: 'Voyager 1 PWS (Héliopause)',
+    acousticMediumFr: 'Plasma interstellaire très ténu',
+    acousticMediumEn: 'Ultra-thin interstellar plasma',
+    acousticModelFr: 'Sonification du faible bourdonnement de plasma interstellaire détecté au-delà de l’héliopause par Voyager 1.',
+    acousticModelEn: 'Sonification of the faint interstellar plasma hum detected beyond the heliopause by Voyager 1.',
     radioKind: 'void',
     radioCenterHz: 760,
     radioQ: 2.0,
@@ -349,6 +409,7 @@ export interface PlanetaryDroneStatus {
   lastRandomSeed: number;
   radioMix: number;
   orbitalMix: number;
+  layerMode: SoundscapeLayerMode;
 }
 
 export class PlanetaryDroneSynth {
@@ -376,6 +437,7 @@ export class PlanetaryDroneSynth {
   private volume = 0.65;
   private radioMix = 0.75;
   private orbitalMix = 0.85;
+  private layerMode: SoundscapeLayerMode = 'mix';
   private lockedBodyId: string | null = null;
 
   private randomTimerId: number | null = null;
@@ -647,6 +709,20 @@ export class PlanetaryDroneSynth {
     this.orbitalBus.gain.setTargetAtTime(this.orbitalMix, this.ctx.currentTime, 0.12);
   }
 
+  public setLayerMode(mode: SoundscapeLayerMode): void {
+    this.layerMode = mode;
+    if (mode === 'mix') {
+      this.setRadioMix(0.8);
+      this.setOrbitalMix(0.8);
+    } else if (mode === 'radio-only') {
+      this.setRadioMix(1.0);
+      this.setOrbitalMix(0.0);
+    } else {
+      this.setRadioMix(0.0);
+      this.setOrbitalMix(1.0);
+    }
+  }
+
   public setLockedBodyId(bodyId: string | null): void {
     this.lockedBodyId =
       bodyId && PLANETARY_DRONE_PROFILES[bodyId] ? bodyId : null;
@@ -693,6 +769,12 @@ export class PlanetaryDroneSynth {
   public getAnalyserData(target: Uint8Array<ArrayBuffer>): boolean {
     if (!this.analyser || !this.isRunning) return false;
     this.analyser.getByteTimeDomainData(target);
+    return true;
+  }
+
+  public getFrequencyData(target: Uint8Array<ArrayBuffer>): boolean {
+    if (!this.analyser || !this.isRunning) return false;
+    this.analyser.getByteFrequencyData(target);
     return true;
   }
 
@@ -952,6 +1034,7 @@ export class PlanetaryDroneSynth {
       lastRandomSeed: this.currentSeed,
       radioMix: this.radioMix,
       orbitalMix: this.orbitalMix,
+      layerMode: this.layerMode,
     };
   }
 }

@@ -21,6 +21,7 @@ export interface AuthUser {
   email: string | null;
   phone: string | null;
   provider: AuthProviderType;
+  avatarUrl?: string | null;
   createdAt: number;
 }
 
@@ -76,6 +77,8 @@ interface AuthContextType {
   ) => Promise<{ configured: boolean; callbackUrl?: string; error?: string }>;
   oauthError: string | null;
   clearOAuthError: () => void;
+  getAuthHeaders: () => HeadersInit;
+  updateAvatar: (avatarUrl: string | null) => Promise<void>;
   logout: () => Promise<void>;
   deleteAccount: () => Promise<void>;
 }
@@ -537,6 +540,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setLastSyncedAt(null);
   };
 
+  const updateAvatar = async (avatarUrl: string | null) => {
+    const resp = await fetch('/api/user/avatar', {
+      method: 'PUT',
+      credentials: 'include',
+      headers: buildAuthHeaders(),
+      body: JSON.stringify({ avatarUrl }),
+    });
+    const json = await resp.json().catch(() => ({}));
+    if (!resp.ok || !json.user) {
+      throw new Error(json.error || 'Impossible de mettre à jour la photo de profil.');
+    }
+    setUser(json.user as AuthUser);
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -560,6 +577,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         startOAuthLogin,
         oauthError,
         clearOAuthError: () => setOauthError(null),
+        getAuthHeaders: buildAuthHeaders,
+        updateAvatar,
         logout,
         deleteAccount,
       }}

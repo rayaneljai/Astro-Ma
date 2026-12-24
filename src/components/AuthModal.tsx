@@ -21,6 +21,7 @@ import { useSettings } from '../context/SettingsContext';
 import { soundEngine } from '../utils/audio';
 import { loadLogsFromStorage } from '../data/astronautLogbookData';
 import { PersonalBackgroundSettings } from './PersonalBackgroundSettings';
+import { UserAvatarSettings } from './UserAvatarSettings';
 
 type AuthTab = 'email' | 'phone' | 'providers';
 
@@ -252,8 +253,16 @@ export const AuthModal: React.FC = () => {
             >
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <div className="w-11 h-11 rounded-xl bg-cyan-500/20 border border-cyan-400/40 flex items-center justify-center text-cyan-400 font-orbitron font-bold text-base">
-                    {user.name.slice(0, 2).toUpperCase()}
+                  <div className="w-11 h-11 rounded-full overflow-hidden bg-cyan-500/20 border border-cyan-400/40 flex items-center justify-center text-cyan-400 font-orbitron font-bold text-base shrink-0">
+                    {user.avatarUrl ? (
+                      <img
+                        src={user.avatarUrl}
+                        alt={user.name}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      user.name.slice(0, 2).toUpperCase()
+                    )}
                   </div>
                   <div>
                     <div className="font-orbitron font-bold text-sm">{user.name}</div>
@@ -334,6 +343,9 @@ export const AuthModal: React.FC = () => {
                 <span>Synchroniser</span>
               </button>
             </div>
+
+            {/* Photo de profil (Import ou avatars cosmiques) */}
+            <UserAvatarSettings />
 
             {/* Fond d'écran personnel lié à cet AstroCompte */}
             <PersonalBackgroundSettings />

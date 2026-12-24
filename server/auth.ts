@@ -14,6 +14,7 @@ export interface StoredUser {
   providerSubjectId?: string;
   passwordSalt?: string;
   passwordHash?: string;
+  avatarUrl?: string | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -265,6 +266,7 @@ function sanitizeUser(user: StoredUser) {
     email: user.email || null,
     phone: user.phone || null,
     provider: user.provider,
+    avatarUrl: user.avatarUrl || null,
     createdAt: user.createdAt,
   };
 }
@@ -373,6 +375,23 @@ function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunctio
   req.authUser = user;
   req.sessionPayload = payload;
   return next();
+}
+
+export function getAuthenticatedUserFromRequest(
+  req: Request
+): { id: string; name: string; avatarUrl?: string | null } | null {
+  const token = extractTokenFromRequest(req);
+  if (!token) return null;
+  const payload = verifySessionToken(token);
+  if (!payload) return null;
+  const store = readStore();
+  const user = store.users.find((u) => u.id === payload.uid);
+  if (!user) return null;
+  return {
+    id: user.id,
+    name: user.name,
+    avatarUrl: user.avatarUrl || null,
+  };
 }
 
 export function registerAuthRoutes(app: Express): void {
@@ -1117,5 +1136,40 @@ export function registerAuthRoutes(app: Express): void {
     writeStore(store);
 
     return res.json({ data: nextData });
+  });
+
+  // Save or remove user profile photo (validated raster base64 data URL only, never SVG)
+  app.put('/api/user/avatar', requireAuth, (req: AuthenticatedRequest, res: Response) => {
+    const authUser = req.authUser!;
+    const rawAvatar = req.body?.avatarUrl;
+
+    if (rawAvatar !== null && typeof rawAvatar !== 'string') {
+      return res.status(400).json({ error: 'Format d’image de profil invalide.' });
+    }
+
+    let nextAvatar: string | null = null;
+    if (typeof rawAvatar === 'string' && rawAvatar.trim()) {
+      const cleaned = rawAvatar.trim();
+      if (cleaned.length > 650_000) {
+        return res.status(400).json({ error: 'Image trop volumineuse (max ~450 Ko).' });
+      }
+      if (!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(cleaned)) {
+        return res
+          .status(400)
+          .json({ error: 'Format non supporté. Utilisez PNG, JPEG ou WebP.' });
+      }
+      nextAvatar = cleaned;
+    }
+
+    const store = readStore();
+    const target = store.users.find((u) => u.id === authUser.id);
+    if (!target) {
+      return res.status(404).json({ error: 'Compte utilisateur introuvable.' });
+    }
+    target.avatarUrl = nextAvatar;
+    target.updatedAt = Date.now();
+    writeStore(store);
+
+    return res.json({ user: sanitizeUser(target) });
   });
 }

@@ -173,3 +173,206 @@ html.reduced-motion .astroma-laser-line {
   opacity: 0.18;
   transform: translateY(50vh);
 }
+
+/* Quantum Distortion & Shooting-Star View Transitions */
+@keyframes astroma-quantum-veil-anim {
+  0% {
+    opacity: 0;
+    backdrop-filter: blur(0px) saturate(100%);
+  }
+  20% {
+    opacity: 0.85;
+    backdrop-filter: blur(3px) saturate(135%) hue-rotate(12deg);
+  }
+  100% {
+    opacity: 0;
+    backdrop-filter: blur(0px) saturate(100%);
+  }
+}
+
+@keyframes astroma-quantum-ring-anim {
+  0% {
+    opacity: 0.85;
+    transform: translate(-50%, -50%) scale(0.35);
+    filter: blur(1px);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(8.5);
+    filter: blur(10px);
+  }
+}
+
+@keyframes astroma-quantum-scan-anim {
+  0% {
+    opacity: 0;
+    transform: translateX(-120%) skewX(-18deg);
+  }
+  25% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(120%) skewX(-18deg);
+  }
+}
+
+@keyframes astroma-quantum-enter-anim {
+  0% {
+    opacity: 0.72;
+    transform: scale(0.992);
+    filter: saturate(125%);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    filter: saturate(100%);
+  }
+}
+
+.astroma-quantum-veil {
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgba(34, 211, 238, 0.22) 0%,
+    rgba(139, 92, 246, 0.16) 42%,
+    rgba(4, 5, 13, 0.1) 100%
+  );
+  animation: astroma-quantum-veil-anim 580ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.astroma-quantum-ring {
+  border: 2px solid rgba(103, 232, 249, 0.72);
+  box-shadow:
+    0 0 36px rgba(56, 189, 248, 0.65),
+    0 0 70px rgba(168, 85, 247, 0.45),
+    inset 0 0 28px rgba(56, 189, 248, 0.35);
+  animation: astroma-quantum-ring-anim 560ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.astroma-quantum-scan {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(56, 189, 248, 0.12) 45%,
+    rgba(224, 242, 254, 0.22) 50%,
+    rgba(168, 85, 247, 0.12) 55%,
+    transparent 100%
+  );
+  animation: astroma-quantum-scan-anim 520ms ease-out forwards;
+}
+
+.astroma-quantum-view-enter {
+  animation: astroma-quantum-enter-anim 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+html.reduced-motion .astroma-quantum-veil,
+html.reduced-motion .astroma-quantum-ring,
+html.reduced-motion .astroma-quantum-scan,
+html.reduced-motion .astroma-quantum-view-enter {
+  animation: none !important;
+  opacity: 1 !important;
+  transform: none !important;
+  filter: none !important;
+}
+
+/* Subtle Luminous Holographic Card Hover Effect */
+.astroma-holo-card {
+  position: relative;
+  overflow: hidden;
+  --holo-x: 50%;
+  --holo-y: 35%;
+}
+
+.astroma-holo-card::before,
+.astroma-holo-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 1;
+}
+
+/* Cursor-reactive iridescent halo */
+.astroma-holo-card::before {
+  background:
+    radial-gradient(
+      260px circle at var(--holo-x) var(--holo-y),
+      rgba(56, 189, 248, 0.16),
+      rgba(167, 139, 250, 0.09) 42%,
+      rgba(244, 114, 182, 0.04) 68%,
+      transparent 82%
+    );
+}
+
+/* Diagonal prism sheen sweep */
+.astroma-holo-card::after {
+  background: linear-gradient(
+    118deg,
+    transparent 18%,
+    rgba(103, 232, 249, 0.09) 42%,
+    rgba(224, 242, 254, 0.12) 50%,
+    rgba(196, 181, 253, 0.09) 58%,
+    transparent 82%
+  );
+  background-size: 220% 220%;
+  background-position: 0% 50%;
+  transition:
+    opacity 300ms ease,
+    background-position 650ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.astroma-holo-card:hover::before,
+.astroma-holo-card:focus-visible::before {
+  opacity: 1;
+}
+
+.astroma-holo-card:hover::after,
+.astroma-holo-card:focus-visible::after {
+  opacity: 1;
+  background-position: 100% 50%;
+}
+
+.astroma-holo-card:hover {
+  box-shadow:
+    0 12px 32px -12px rgba(56, 189, 248, 0.22),
+    0 4px 18px -8px rgba(167, 139, 250, 0.2),
+    inset 0 1px 0 rgba(224, 242, 254, 0.14);
+}
+
+html.light .astroma-holo-card::before {
+  background:
+    radial-gradient(
+      260px circle at var(--holo-x) var(--holo-y),
+      rgba(14, 165, 233, 0.11),
+      rgba(139, 92, 246, 0.07) 45%,
+      rgba(236, 72, 153, 0.04) 70%,
+      transparent 85%
+    );
+}
+
+html.light .astroma-holo-card::after {
+  background: linear-gradient(
+    118deg,
+    transparent 20%,
+    rgba(56, 189, 248, 0.1) 44%,
+    rgba(255, 255, 255, 0.32) 50%,
+    rgba(167, 139, 250, 0.09) 56%,
+    transparent 80%
+  );
+  background-size: 220% 220%;
+}
+
+html.light .astroma-holo-card:hover {
+  box-shadow:
+    0 12px 28px -12px rgba(14, 165, 233, 0.2),
+    0 4px 14px -8px rgba(139, 92, 246, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+
+html.reduced-motion .astroma-holo-card::before,
+html.reduced-motion .astroma-holo-card::after {
+  display: none !important;
+}

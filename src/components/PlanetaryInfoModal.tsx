@@ -51,6 +51,7 @@ import { CsaMissionMilestonesPanel } from './CsaMissionMilestonesPanel';
 import { useSpeechSynthesis } from '../utils/useSpeechSynthesis';
 import { recordInfoSheetView } from '../data/careerChallengesData';
 import {
+  CSA_CATALOG_SCHEMA_VERSION,
   CachedCsaSheet,
   CsaOfflineCacheState,
   cacheAllCsaSheets,
@@ -78,9 +79,20 @@ import {
   fetchNasaBodyImage,
 } from '../data/nasaBodyQueries';
 
+import {
+  FAVORITES_STORAGE_KEY,
+  FAVORITES_UPDATED_EVENT,
+  FavoriteQuickEntry,
+  FavoriteTarget,
+  readFavoriteKeys,
+  resolveFavoriteEntries,
+  writeFavoriteKeys,
+} from '../utils/planetaryFavorites';
+
 interface PlanetaryInfoModalProps {
   onBack: () => void;
   onExploreSurface?: (planetId: string) => void;
+  initialTarget?: FavoriteTarget | null;
 }
 
 const CATEGORY_TABS: Array<{
@@ -94,17 +106,6 @@ const CATEGORY_TABS: Array<{
   { id: 'comets', icon: Flame },
   { id: 'galaxies', icon: Sparkles },
 ];
-
-const FAVORITES_STORAGE_KEY = 'astroma_planetary_favorites_v1';
-
-interface FavoriteQuickEntry {
-  key: string;
-  category: InfographicCategory;
-  id: string;
-  labelFr: string;
-  labelEn: string;
-  color: string;
-}
 
 type BodyTypeFilter =
   | 'all'
@@ -157,6 +158,7 @@ function getCosmosAtmoBucket(entry: CosmosInfographicEntry): BodyAtmoFilter {
 export const PlanetaryInfoModal: React.FC<PlanetaryInfoModalProps> = ({
   onBack,
   onExploreSurface,
+  initialTarget,
 }) => {
   const { language, t, effectiveTheme } = useSettings();
   const isLight = effectiveTheme === 'light';
@@ -188,6 +190,8 @@ export const PlanetaryInfoModal: React.FC<PlanetaryInfoModalProps> = ({
     lastFullSyncAt: null,
     offlineModePreferred: false,
     totalSizeBytes: 0,
+    cachedSchemaVersion: null,
+    cachedPostersCount: 0,
   });
   const [isSyncingOffline, setIsSyncingOffline] = useState<boolean>(false);
   const [syncProgressText, setSyncProgressText] = useState<string | null>(null);
@@ -195,17 +199,47 @@ export const PlanetaryInfoModal: React.FC<PlanetaryInfoModalProps> = ({
   const [typeFilter, setTypeFilter] = useState<BodyTypeFilter>('all');
   const [sizeFilter, setSizeFilter] = useState<BodySizeFilter>('all');
   const [atmoFilter, setAtmoFilter] = useState<BodyAtmoFilter>('all');
-  const [favoriteKeys, setFavoriteKeys] = useState<string[]>(() => {
-    try {
-      const raw = window.localStorage.getItem(FAVORITES_STORAGE_KEY);
-      if (!raw) return [];
-      const parsed = JSON.parse(raw);
-      if (!Array.isArray(parsed)) return [];
-      return parsed.filter((item): item is string => typeof item === 'string');
-    } catch {
-      return [];
+  const [favoriteKeys, setFavoriteKeys] = useState<string[]>(() => readFavoriteKeys());
+
+  // Apply deep-linked celestial target when opened from Main Menu favorites
+  useEffect(() => {
+    if (!initialTarget) return;
+    setActiveCategory(initialTarget.category);
+    if (initialTarget.category === 'planets') {
+      if (PLANETS_DATA.some((p) => p.id === initialTarget.id)) {
+        setSelectedPlanetId(initialTarget.id);
+      }
+    } else {
+      const targetCat = initialTarget.category;
+      if (COSMOS_INFOGRAPHICS[targetCat]?.some((entry) => entry.id === initialTarget.id)) {
+        setSelectedCosmosId((prev) => ({
+          ...prev,
+          [targetCat]: initialTarget.id,
+        }));
+      }
     }
-  });
+  }, [initialTarget]);
+
+  // Keep favorites synced across tabs and components
+  useEffect(() => {
+    const handleStorage = (evt: StorageEvent) => {
+      if (evt.key === FAVORITES_STORAGE_KEY) {
+        setFavoriteKeys(readFavoriteKeys());
+      }
+    };
+    const handleCustom = (evt: Event) => {
+      const detail = (evt as CustomEvent<{ keys?: string[] }>).detail;
+      if (Array.isArray(detail?.keys)) {
+        setFavoriteKeys(detail.keys);
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+    window.addEventListener(FAVORITES_UPDATED_EVENT, handleCustom);
+    return () => {
+      window.removeEventListener('storage', handleStorage);
+      window.removeEventListener(FAVORITES_UPDATED_EVENT, handleCustom);
+    };
+  }, []);
 
   useEffect(() => {
     const handleOnline = () => setIsBrowserOnline(true);
@@ -214,20 +248,30 @@ export const PlanetaryInfoModal: React.FC<PlanetaryInfoModalProps> = ({
     window.addEventListener('offline', handleOffline);
 
     let cancelled = false;
-    initCsaOfflineCache().then(async (state) => {
-      if (cancelled) return;
-      setOfflineCache(state);
-      // Warm initial CSA planetary cache automatically when online if empty and not previously cleared
-      const clearedFlag = window.localStorage.getItem('astroma_csa_cache_cleared_v1') === 'true';
-      if (
-        Object.keys(state.sheets).length === 0 &&
-        !clearedFlag &&
-        (typeof navigator === 'undefined' || navigator.onLine)
-      ) {
-        const warmed = await cacheAllCsaSheets();
-        if (!cancelled) setOfflineCache(warmed);
-      }
-    });
+    initCsaOfflineCache()
+      .then(async (state) => {
+        if (cancelled) return;
+        setOfflineCache(state);
+        let clearedFlag = false;
+        try {
+          clearedFlag = window.localStorage.getItem('astroma_csa_cache_cleared_v1') === 'true';
+        } catch {
+          clearedFlag = false;
+        }
+        const isEmpty = Object.keys(state.sheets).length === 0;
+        const isSchemaOutdated =
+          !isEmpty && state.cachedSchemaVersion !== CSA_CATALOG_SCHEMA_VERSION;
+        const isOnline = typeof navigator === 'undefined' || navigator.onLine;
+        if (isOnline && !clearedFlag && (isEmpty || isSchemaOutdated)) {
+          const warmed = await cacheAllCsaSheets(undefined, {
+            includePostersInSwCache: false,
+          });
+          if (!cancelled) setOfflineCache(warmed);
+        }
+      })
+      .catch(() => {
+        // Keep live catalog usable if IndexedDB fails in restricted environments
+      });
 
     return () => {
       cancelled = true;
@@ -347,18 +391,56 @@ export const PlanetaryInfoModal: React.FC<PlanetaryInfoModalProps> = ({
     : undefined;
 
   const isCurrentSheetCached = Boolean(cachedActiveSheet);
-  const isMissingOfflineSheet = isOfflineModeActive && !cachedActiveSheet;
+  const isMissingOfflineSheet = !isBrowserOnline && !cachedActiveSheet;
+  const isCachedRecordCurrent =
+    Boolean(cachedActiveSheet) &&
+    cachedActiveSheet?.schemaVersion === CSA_CATALOG_SCHEMA_VERSION;
 
   const currentPlanet: PlanetData =
-    isOfflineModeActive && cachedActiveSheet?.planetData
-      ? cachedActiveSheet.cachedImageDataUrl
-        ? { ...cachedActiveSheet.planetData, image: cachedActiveSheet.cachedImageDataUrl }
-        : cachedActiveSheet.planetData
+    isOfflineModeActive && cachedActiveSheet?.planetData && isCachedRecordCurrent
+      ? {
+          ...livePlanet,
+          ...cachedActiveSheet.planetData,
+          colors: cachedActiveSheet.planetData.colors || livePlanet.colors,
+          highlights:
+            Array.isArray(cachedActiveSheet.planetData.highlights) &&
+            cachedActiveSheet.planetData.highlights.length > 0
+              ? cachedActiveSheet.planetData.highlights
+              : livePlanet.highlights,
+          image:
+            cachedActiveSheet.cachedImageDataUrl ||
+            livePlanet.image ||
+            cachedActiveSheet.planetData.image,
+        }
       : livePlanet;
 
   const currentCosmosEntry: CosmosInfographicEntry | null =
-    isOfflineModeActive && cachedActiveSheet?.cosmosEntry
-      ? cachedActiveSheet.cosmosEntry
+    isOfflineModeActive &&
+    cachedActiveSheet?.cosmosEntry &&
+    liveCosmosEntry &&
+    isCachedRecordCurrent
+      ? {
+          ...liveCosmosEntry,
+          ...cachedActiveSheet.cosmosEntry,
+          metrics:
+            Array.isArray(cachedActiveSheet.cosmosEntry.metrics) &&
+            cachedActiveSheet.cosmosEntry.metrics.length > 0
+              ? cachedActiveSheet.cosmosEntry.metrics
+              : liveCosmosEntry.metrics,
+          highlights:
+            Array.isArray(cachedActiveSheet.cosmosEntry.highlights) &&
+            cachedActiveSheet.cosmosEntry.highlights.length > 0
+              ? cachedActiveSheet.cosmosEntry.highlights
+              : liveCosmosEntry.highlights,
+          highlightsEn:
+            Array.isArray(cachedActiveSheet.cosmosEntry.highlightsEn) &&
+            cachedActiveSheet.cosmosEntry.highlightsEn.length > 0
+              ? cachedActiveSheet.cosmosEntry.highlightsEn
+              : liveCosmosEntry.highlightsEn,
+          posterImage:
+            liveCosmosEntry.posterImage ||
+            cachedActiveSheet.cosmosEntry.posterImage,
+        }
       : liveCosmosEntry;
 
   const {
@@ -388,14 +470,6 @@ export const PlanetaryInfoModal: React.FC<PlanetaryInfoModalProps> = ({
     }
   }, [activeCategory, selectedPlanetId, selectedCosmosId, currentCosmosEntry]);
 
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(favoriteKeys));
-    } catch {
-      // Ignore quota / privacy mode storage errors
-    }
-  }, [favoriteKeys]);
-
   const activeFavoriteKey =
     activeCategory === 'planets'
       ? `planets:${currentPlanet.id}`
@@ -408,40 +482,14 @@ export const PlanetaryInfoModal: React.FC<PlanetaryInfoModalProps> = ({
   const toggleFavoriteKey = (key: string) => {
     if (!key) return;
     soundEngine.playClickSound();
-    setFavoriteKeys((prev) =>
-      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
-    );
+    const next = favoriteKeys.includes(key)
+      ? favoriteKeys.filter((k) => k !== key)
+      : [...favoriteKeys, key];
+    setFavoriteKeys(next);
+    writeFavoriteKeys(next);
   };
 
-  const resolvedFavorites: FavoriteQuickEntry[] = favoriteKeys
-    .map((key): FavoriteQuickEntry | null => {
-      const [rawCat, id] = key.includes(':') ? key.split(':') : ['planets', key];
-      const cat = rawCat as InfographicCategory;
-      if (cat === 'planets') {
-        const p = PLANETS_DATA.find((item) => item.id === id);
-        if (!p) return null;
-        return {
-          key,
-          category: 'planets',
-          id: p.id,
-          labelFr: p.frenchName,
-          labelEn: p.name,
-          color: p.colors.primary,
-        };
-      }
-      const list = COSMOS_INFOGRAPHICS[cat];
-      const entry = list?.find((item) => item.id === id);
-      if (!entry) return null;
-      return {
-        key,
-        category: cat,
-        id: entry.id,
-        labelFr: entry.name,
-        labelEn: entry.nameEn,
-        color: entry.accentColor,
-      };
-    })
-    .filter((item): item is FavoriteQuickEntry => item !== null);
+  const resolvedFavorites: FavoriteQuickEntry[] = resolveFavoriteEntries(favoriteKeys);
 
   useEffect(() => {
     return () => {
@@ -671,6 +719,11 @@ export const PlanetaryInfoModal: React.FC<PlanetaryInfoModalProps> = ({
               <span>{formatBytesCompact(offlineCache.totalSizeBytes, isEn)}</span>
               <span aria-hidden="true">·</span>
               <span>
+                {offlineCache.cachedPostersCount}/{totalCatalogCount}{' '}
+                {isEn ? 'posters cached' : 'affiches hors-ligne'}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>
                 {offlineCache.engine === 'indexeddb' ? 'IndexedDB' : 'LocalStorage'}
               </span>
               {syncProgressText && (
@@ -689,15 +742,24 @@ export const PlanetaryInfoModal: React.FC<PlanetaryInfoModalProps> = ({
             disabled={isSyncingOffline || !isBrowserOnline}
             onClick={async () => {
               soundEngine.playClickSound();
-              window.localStorage.removeItem('astroma_csa_cache_cleared_v1');
+              try {
+                window.localStorage.removeItem('astroma_csa_cache_cleared_v1');
+              } catch {
+                // ignore storage errors
+              }
               setIsSyncingOffline(true);
               try {
-                const updated = await cacheAllCsaSheets((done, total) => {
-                  setSyncProgressText(`${done}/${total}`);
-                });
+                const updated = await cacheAllCsaSheets(
+                  (done, total) => {
+                    setSyncProgressText(`${done}/${total}`);
+                  },
+                  { includePostersInSwCache: true }
+                );
                 setOfflineCache(updated);
                 setSyncProgressText(
-                  isEn ? 'All CSA sheets cached' : 'Toutes les fiches en cache'
+                  isEn
+                    ? 'All sheets & posters cached'
+                    : 'Fiches et affiches en cache !'
                 );
                 setTimeout(() => setSyncProgressText(null), 2600);
               } finally {
@@ -728,7 +790,11 @@ export const PlanetaryInfoModal: React.FC<PlanetaryInfoModalProps> = ({
               disabled={isSyncingOffline}
               onClick={async () => {
                 soundEngine.playClickSound();
-                window.localStorage.setItem('astroma_csa_cache_cleared_v1', 'true');
+                try {
+                  window.localStorage.setItem('astroma_csa_cache_cleared_v1', 'true');
+                } catch {
+                  // ignore storage errors
+                }
                 const cleared = await clearCsaOfflineCache();
                 setOfflineCache(cleared);
               }}
@@ -1370,11 +1436,11 @@ export const PlanetaryInfoModal: React.FC<PlanetaryInfoModalProps> = ({
                   <span>
                     {isCurrentFavorite
                       ? isEn
-                        ? 'Remove from favorites'
-                        : 'Retirer des favoris'
+                        ? 'Pinned in Favorites'
+                        : 'Épinglé en favori'
                       : isEn
-                      ? 'Add to favorites'
-                      : 'Ajouter aux favoris'}
+                      ? 'Pin to Favorites'
+                      : 'Épingler en favori'}
                   </span>
                 </button>
 

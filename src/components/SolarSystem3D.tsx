@@ -75,6 +75,7 @@ import { soundEngine, transitionBackgroundMusic } from '../utils/audio';
 import {
   PlanetaryDroneSynth,
   PlanetaryDroneStatus,
+  SoundscapeLayerMode,
   SpatialAudioTelemetry,
 } from '../utils/planetaryDroneSynth';
 import {
@@ -981,6 +982,7 @@ export const SolarSystem3D: React.FC<SolarSystem3DProps> = ({
   const [droneVolume, setDroneVolume] = useState<number>(0.65);
   const [droneRadioMix, setDroneRadioMix] = useState<number>(0.75);
   const [droneOrbitalMix, setDroneOrbitalMix] = useState<number>(0.85);
+  const [droneLayerMode, setDroneLayerMode] = useState<SoundscapeLayerMode>('mix');
 
   useEffect(() => {
     droneSynthRef.current?.setMuted(isMuted);
@@ -3350,13 +3352,13 @@ export const SolarSystem3D: React.FC<SolarSystem3DProps> = ({
                 }`}
                 title={
                   language === 'en'
-                    ? 'Planetary Radio Waves & Orbital Frequency Sound Generator'
-                    : 'Générateur sonore : ondes radio & fréquences orbitales par planète'
+                    ? 'Planetary Soundscape: Acoustic Modeling & Space Probe Radio Waves'
+                    : 'Ambiance sonore planétaire : modélisations acoustiques & ondes radio des sondes'
                 }
               >
                 <AudioLines className="w-4 h-4 shrink-0" />
                 <span className="hidden lg:inline">
-                  {language === 'en' ? 'Radio Audio' : 'Ondes Radio'}
+                  {language === 'en' ? 'Soundscape' : 'Ambiance'}
                 </span>
               </button>
 
@@ -3548,6 +3550,7 @@ export const SolarSystem3D: React.FC<SolarSystem3DProps> = ({
           volume={droneVolume}
           radioMix={droneRadioMix}
           orbitalMix={droneOrbitalMix}
+          layerMode={droneLayerMode}
           onChangeVolume={(v) => {
             setDroneVolume(v);
             droneSynthRef.current?.setVolume(v);
@@ -3559,6 +3562,23 @@ export const SolarSystem3D: React.FC<SolarSystem3DProps> = ({
           onChangeOrbitalMix={(v) => {
             setDroneOrbitalMix(v);
             droneSynthRef.current?.setOrbitalMix(v);
+          }}
+          onChangeLayerMode={(mode) => {
+            setDroneLayerMode(mode);
+            droneSynthRef.current?.setLayerMode(mode);
+            if (mode === 'mix') {
+              setDroneRadioMix(0.8);
+              setDroneOrbitalMix(0.8);
+            } else if (mode === 'radio-only') {
+              setDroneRadioMix(1.0);
+              setDroneOrbitalMix(0.0);
+            } else {
+              setDroneRadioMix(0.0);
+              setDroneOrbitalMix(1.0);
+            }
+            if (droneSynthRef.current) {
+              setDroneStatus(droneSynthRef.current.getStatus());
+            }
           }}
           onSelectBody={(bodyId) => {
             droneSynthRef.current?.setLockedBodyId(bodyId);

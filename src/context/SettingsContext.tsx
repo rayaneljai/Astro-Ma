@@ -30,9 +30,25 @@ export interface SettingsContextType {
 const SettingsContext = createContext<SettingsContextType | undefined>(undefined);
 
 export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const readStorage = (key: string): string | null => {
+    try {
+      return typeof window !== 'undefined' ? window.localStorage.getItem(key) : null;
+    } catch {
+      return null;
+    }
+  };
+
+  const writeStorage = (key: string, value: string): void => {
+    try {
+      if (typeof window !== 'undefined') window.localStorage.setItem(key, value);
+    } catch {
+      // Ignore quota / privacy mode storage errors
+    }
+  };
+
   // Theme state
   const [theme, setThemeState] = useState<ThemeMode>(() => {
-    const saved = localStorage.getItem('astroma_theme');
+    const saved = readStorage('astroma_theme');
     if (saved === 'dark' || saved === 'light' || saved === 'system') return saved;
     return 'dark';
   });
@@ -86,17 +102,17 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   // Readability & Accessibility states
   const [highContrast, setHighContrastState] = useState<boolean>(() => {
-    return localStorage.getItem('astroma_high_contrast') === 'true';
+    return readStorage('astroma_high_contrast') === 'true';
   });
 
   const [textSize, setTextSizeState] = useState<TextSize>(() => {
-    const saved = localStorage.getItem('astroma_text_size');
+    const saved = readStorage('astroma_text_size');
     if (saved === 'normal' || saved === 'large' || saved === 'xlarge') return saved;
     return 'normal';
   });
 
   const [reducedMotion, setReducedMotionState] = useState<boolean>(() => {
-    return localStorage.getItem('astroma_reduced_motion') === 'true';
+    return readStorage('astroma_reduced_motion') === 'true';
   });
 
   // Modal open/close state
@@ -154,7 +170,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   // Setters with persistence
   const setTheme = (newTheme: ThemeMode) => {
     setThemeState(newTheme);
-    localStorage.setItem('astroma_theme', newTheme);
+    writeStorage('astroma_theme', newTheme);
   };
 
   const toggleTheme = () => {
@@ -172,17 +188,17 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const setHighContrast = (enabled: boolean) => {
     setHighContrastState(enabled);
-    localStorage.setItem('astroma_high_contrast', String(enabled));
+    writeStorage('astroma_high_contrast', String(enabled));
   };
 
   const setTextSize = (size: TextSize) => {
     setTextSizeState(size);
-    localStorage.setItem('astroma_text_size', size);
+    writeStorage('astroma_text_size', size);
   };
 
   const setReducedMotion = (enabled: boolean) => {
     setReducedMotionState(enabled);
-    localStorage.setItem('astroma_reduced_motion', String(enabled));
+    writeStorage('astroma_reduced_motion', String(enabled));
   };
 
   const openSettings = () => setIsSettingsOpen(true);

@@ -93,9 +93,13 @@ export const GravityAttractionD3Chart: React.FC<GravityAttractionD3ChartProps> =
       if (nextW > 180) setContainerWidth(nextW);
     };
     updateWidth();
-    const ro = new ResizeObserver(updateWidth);
-    ro.observe(el);
-    return () => ro.disconnect();
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(updateWidth);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    window.addEventListener('resize', updateWidth);
+    return () => window.removeEventListener('resize', updateWidth);
   }, []);
 
   // Computed rows sorted from strongest gravity to weakest for crystal clear D3 comparison

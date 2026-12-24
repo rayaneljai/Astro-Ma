@@ -115,6 +115,12 @@ const VOICE_ROUTE_RULES: VoiceRouteRule[] = [
     keywords: ['glossaire', 'dictionnaire', 'definitions', 'termes', 'lexique'],
   },
   {
+    view: 'articles',
+    label: 'Articles d’astronomie NASA & ASC',
+    example: 'Ouvrir les articles d’astronomie',
+    keywords: ['articles', 'article astronomie', 'rediger article', 'articles nasa', 'articles asc'],
+  },
+  {
     view: 'ar-orbits',
     label: 'Réalité Augmentée Orbites Planétaires',
     example: 'Superposer les orbites en réalité augmentée',

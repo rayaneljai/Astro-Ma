@@ -15,6 +15,7 @@ import {
 import { useSettings, ThemeMode, TextSize } from '../context/SettingsContext';
 import { soundEngine } from '../utils/audio';
 import { PersonalBackgroundSettings } from './PersonalBackgroundSettings';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface GlobalSettingsModalProps {
   isOpen: boolean;
@@ -327,6 +328,11 @@ export const GlobalSettingsModal: React.FC<GlobalSettingsModalProps> = ({
           {/* 3. SECTION FOND D'ÉCRAN PERSONNEL */}
           <div className="pt-4 border-t border-slate-200 dark:border-slate-800/80">
             <PersonalBackgroundSettings />
+          </div>
+
+          {/* 3b. APPLICATION PWA & HORS-LIGNE */}
+          <div className="pt-4 border-t border-slate-200 dark:border-slate-800/80">
+            <PWAInstallButton variant="settings" />
           </div>
 
           {/* 4. SECTION AUDIO */}

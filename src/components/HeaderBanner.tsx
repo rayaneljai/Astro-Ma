@@ -16,6 +16,7 @@ import {
 import { soundEngine } from '../utils/audio';
 import { useSettings } from '../context/SettingsContext';
 import { useAuth } from '../context/AuthContext';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface HeaderBannerProps {
   missionStartMs?: number;
@@ -188,45 +189,14 @@ export const HeaderBanner: React.FC<HeaderBannerProps> = ({
           isLight ? 'border-slate-200' : 'border-slate-800/80'
         }`}
       >
-        {/* Brand mark */}
+        {/* Brand mark — Milky Way Galaxy Logo */}
         <div className="flex items-center gap-3 min-w-0">
-          <div className="flex items-center justify-center w-9 h-9 shrink-0">
-            <svg
-              className="w-9 h-9"
-              viewBox="0 0 100 100"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-              aria-hidden="true"
-            >
-              <circle cx="50" cy="50" r="9" fill="#f59e0b" />
-              <ellipse
-                cx="50"
-                cy="50"
-                rx="39"
-                ry="13"
-                stroke={isLight ? '#334155' : '#e2e8f0'}
-                strokeWidth="3.5"
-                transform="rotate(30 50 50)"
-              />
-              <ellipse
-                cx="50"
-                cy="50"
-                rx="39"
-                ry="13"
-                stroke="#f59e0b"
-                strokeWidth="3"
-                transform="rotate(-30 50 50)"
-              />
-              <ellipse
-                cx="50"
-                cy="50"
-                rx="39"
-                ry="13"
-                stroke={isLight ? '#64748b' : '#94a3b8'}
-                strokeWidth="2.5"
-                transform="rotate(90 50 50)"
-              />
-            </svg>
+          <div className="flex items-center justify-center w-10 h-10 shrink-0 rounded-full overflow-hidden ring-1 ring-cyan-400/35 shadow-[0_0_16px_rgba(56,189,248,0.22)]">
+            <img
+              src="/assets/milky-way-logo.png"
+              alt="Logo Voie lactée Astro-Ma"
+              className="w-full h-full object-cover"
+            />
           </div>
           <div className="min-w-0">
             <div
@@ -344,6 +314,8 @@ export const HeaderBanner: React.FC<HeaderBannerProps> = ({
             </button>
           )}
 
+          <PWAInstallButton variant="header" />
+
           <button
             type="button"
             onClick={() => {
@@ -380,7 +352,15 @@ export const HeaderBanner: React.FC<HeaderBannerProps> = ({
           >
             {user ? (
               <>
-                <UserCheck className="w-3.5 h-3.5 shrink-0" />
+                {user.avatarUrl ? (
+                  <img
+                    src={user.avatarUrl}
+                    alt={user.name}
+                    className="w-5 h-5 rounded-full object-cover shrink-0 ring-1 ring-emerald-400/60"
+                  />
+                ) : (
+                  <UserCheck className="w-3.5 h-3.5 shrink-0" />
+                )}
                 <span className="max-w-[96px] truncate hidden sm:inline">{user.name}</span>
               </>
             ) : (

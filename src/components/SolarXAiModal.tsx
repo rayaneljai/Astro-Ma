@@ -893,7 +893,7 @@ export const SolarXAiModal: React.FC<SolarXAiModalProps> = ({ onBack }) => {
         >
           <div className="absolute inset-0 pointer-events-none z-0 overflow-hidden">
             <img
-              src="/assets/aistudio/image_05662edd.png"
+              src="/assets/aistudio/image_05662edd.jpg"
               alt="SolarX Matrix"
               className={`w-full h-full object-cover object-center ${
                 isLight ? 'opacity-15' : 'opacity-35'

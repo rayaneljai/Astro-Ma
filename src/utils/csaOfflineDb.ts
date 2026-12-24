@@ -12,10 +12,12 @@ import {
 } from '../data/planetaryAtmosphereCsaData';
 
 const DB_NAME = 'astroma_csa_offline_db';
-const DB_VERSION = 1;
+const DB_VERSION = 4;
+export const CSA_CATALOG_SCHEMA_VERSION = 'v4-republish-safe';
+export const CSA_POSTERS_CACHE_NAME = 'astroma-posters-v3';
 const SHEETS_STORE = 'planetary_sheets';
 const META_STORE = 'offline_meta';
-const FALLBACK_STORAGE_KEY = 'astroma_csa_offline_fallback_v1';
+const FALLBACK_STORAGE_KEY = 'astroma_csa_offline_fallback_v4';
 const OFFLINE_MODE_PREF_KEY = 'astroma_csa_offline_mode_pref_v1';
 
 export interface CachedCsaSheet {
@@ -29,6 +31,8 @@ export interface CachedCsaSheet {
   atmosphereProfile?: PlanetAtmosphereProfile;
   csaMilestones: CsaMissionMilestone[];
   cachedImageDataUrl?: string;
+  posterUrl?: string;
+  schemaVersion?: string;
   cachedAt: number;
   sizeBytes: number;
   sourceAgency: 'ASC / CSA';
@@ -40,6 +44,8 @@ export interface CsaOfflineCacheState {
   lastFullSyncAt: number | null;
   offlineModePreferred: boolean;
   totalSizeBytes: number;
+  cachedSchemaVersion: string | null;
+  cachedPostersCount: number;
 }
 
 function openCsaDb(): Promise<IDBDatabase> {
@@ -51,18 +57,24 @@ function openCsaDb(): Promise<IDBDatabase> {
 
     const request = window.indexedDB.open(DB_NAME, DB_VERSION);
 
-    request.onupgradeneeded = () => {
+    request.onupgradeneeded = (event) => {
       const db = request.result;
       if (!db.objectStoreNames.contains(SHEETS_STORE)) {
         const store = db.createObjectStore(SHEETS_STORE, { keyPath: 'key' });
         store.createIndex('category', 'category', { unique: false });
         store.createIndex('cachedAt', 'cachedAt', { unique: false });
+      } else if (event.oldVersion > 0 && request.transaction) {
+        // Clear stale records from previous publishes (e.g. replaced poster extensions/schemas)
+        request.transaction.objectStore(SHEETS_STORE).clear();
       }
       if (!db.objectStoreNames.contains(META_STORE)) {
         db.createObjectStore(META_STORE, { keyPath: 'key' });
+      } else if (event.oldVersion > 0 && request.transaction) {
+        request.transaction.objectStore(META_STORE).delete('schemaVersion');
       }
     };
 
+    request.onblocked = () => reject(new Error('IndexedDB upgrade blocked by another tab'));
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error || new Error('Failed to open CSA IndexedDB'));
   });
@@ -98,6 +110,52 @@ function readOfflinePrefFallback(): boolean {
 function writeOfflinePrefFallback(val: boolean): void {
   try {
     window.localStorage.setItem(OFFLINE_MODE_PREF_KEY, val ? 'true' : 'false');
+  } catch {
+    // ignore
+  }
+}
+
+function getPosterUrlForKey(category: InfographicCategory, id: string): string | undefined {
+  if (category === 'planets') {
+    return PLANETS_DATA.find((p) => p.id === id)?.image;
+  }
+  return COSMOS_INFOGRAPHICS[category]?.find((c) => c.id === id)?.posterImage;
+}
+
+async function cacheUrlInPosterCache(url: string | undefined): Promise<boolean> {
+  if (!url || typeof window === 'undefined' || !('caches' in window)) return false;
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return false;
+  try {
+    const cache = await window.caches.open(CSA_POSTERS_CACHE_NAME);
+    const existing = await cache.match(url);
+    const existingType = (existing?.headers.get('content-type') || '').toLowerCase();
+    if (existing && existingType.startsWith('image/')) return true;
+    const resp = await fetch(url, { credentials: 'same-origin' });
+    const respType = (resp.headers.get('content-type') || '').toLowerCase();
+    if (!resp.ok || !respType.startsWith('image/')) return false;
+    await cache.put(url, resp.clone());
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function countCachedPosters(): Promise<number> {
+  if (typeof window === 'undefined' || !('caches' in window)) return 0;
+  try {
+    const cache = await window.caches.open(CSA_POSTERS_CACHE_NAME);
+    const keys = await cache.keys();
+    return keys.length;
+  } catch {
+    return 0;
+  }
+}
+
+async function removeUrlFromPosterCache(url: string | undefined): Promise<void> {
+  if (!url || typeof window === 'undefined' || !('caches' in window)) return;
+  try {
+    const cache = await window.caches.open(CSA_POSTERS_CACHE_NAME);
+    await cache.delete(url);
   } catch {
     // ignore
   }
@@ -145,6 +203,8 @@ function buildCsaSheetRecord(
       atmosphereProfile: atmo,
       csaMilestones: milestones,
       cachedImageDataUrl,
+      posterUrl: planet.image,
+      schemaVersion: CSA_CATALOG_SCHEMA_VERSION,
       cachedAt: Date.now(),
       sizeBytes: 0,
       sourceAgency: 'ASC / CSA',
@@ -168,6 +228,8 @@ function buildCsaSheetRecord(
     titleEn: entry.nameEn,
     cosmosEntry: entry,
     csaMilestones: milestones,
+    posterUrl: entry.posterImage,
+    schemaVersion: CSA_CATALOG_SCHEMA_VERSION,
     cachedAt: Date.now(),
     sizeBytes: 0,
     sourceAgency: 'ASC / CSA',
@@ -201,6 +263,7 @@ export function getAllCsaCatalogKeys(): Array<{
 }
 
 export async function initCsaOfflineCache(): Promise<CsaOfflineCacheState> {
+  const cachedPostersCount = await countCachedPosters();
   try {
     const db = await openCsaDb();
 
@@ -237,6 +300,10 @@ export async function initCsaOfflineCache(): Promise<CsaOfflineCacheState> {
       typeof metaMap.get('offlineModePreferred') === 'boolean'
         ? (metaMap.get('offlineModePreferred') as boolean)
         : readOfflinePrefFallback();
+    const cachedSchemaVersion =
+      typeof metaMap.get('schemaVersion') === 'string'
+        ? (metaMap.get('schemaVersion') as string)
+        : null;
 
     return {
       sheets,
@@ -244,6 +311,8 @@ export async function initCsaOfflineCache(): Promise<CsaOfflineCacheState> {
       lastFullSyncAt,
       offlineModePreferred,
       totalSizeBytes,
+      cachedSchemaVersion,
+      cachedPostersCount,
     };
   } catch {
     const sheets = readFallbackSheets();
@@ -257,6 +326,8 @@ export async function initCsaOfflineCache(): Promise<CsaOfflineCacheState> {
       lastFullSyncAt: null,
       offlineModePreferred: readOfflinePrefFallback(),
       totalSizeBytes,
+      cachedSchemaVersion: null,
+      cachedPostersCount,
     };
   }
 }
@@ -265,12 +336,12 @@ export async function cacheSingleCsaSheet(
   category: InfographicCategory,
   id: string
 ): Promise<CachedCsaSheet | null> {
+  const posterUrl = getPosterUrlForKey(category, id);
+  await cacheUrlInPosterCache(posterUrl);
+
   let imageDataUrl: string | undefined;
-  if (category === 'planets') {
-    const planet = PLANETS_DATA.find((p) => p.id === id);
-    if (planet?.image) {
-      imageDataUrl = await fetchImageAsDataUrl(planet.image);
-    }
+  if (category === 'planets' && posterUrl && !('caches' in window)) {
+    imageDataUrl = await fetchImageAsDataUrl(posterUrl);
   }
 
   const record = buildCsaSheetRecord(category, id, imageDataUrl);
@@ -295,6 +366,10 @@ export async function cacheSingleCsaSheet(
 }
 
 export async function removeCachedCsaSheet(key: string): Promise<void> {
+  const [cat, id] = key.split(':') as [InfographicCategory, string];
+  if (cat && id) {
+    await removeUrlFromPosterCache(getPosterUrlForKey(cat, id));
+  }
   try {
     const db = await openCsaDb();
     await new Promise<void>((resolve, reject) => {
@@ -312,21 +387,20 @@ export async function removeCachedCsaSheet(key: string): Promise<void> {
 }
 
 export async function cacheAllCsaSheets(
-  onProgress?: (done: number, total: number) => void
+  onProgress?: (done: number, total: number) => void,
+  options?: { includePostersInSwCache?: boolean }
 ): Promise<CsaOfflineCacheState> {
   const catalog = getAllCsaCatalogKeys();
   const records: CachedCsaSheet[] = [];
+  const shouldCachePosters = options?.includePostersInSwCache ?? false;
 
   for (let i = 0; i < catalog.length; i++) {
     const item = catalog[i];
-    let imgUrl: string | undefined;
-    if (item.category === 'planets') {
-      const planet = PLANETS_DATA.find((p) => p.id === item.id);
-      if (planet?.image) {
-        imgUrl = await fetchImageAsDataUrl(planet.image);
-      }
+    const posterUrl = getPosterUrlForKey(item.category, item.id);
+    if (shouldCachePosters && posterUrl) {
+      await cacheUrlInPosterCache(posterUrl);
     }
-    const rec = buildCsaSheetRecord(item.category, item.id, imgUrl);
+    const rec = buildCsaSheetRecord(item.category, item.id);
     if (rec) records.push(rec);
     onProgress?.(i + 1, catalog.length);
   }
@@ -337,10 +411,13 @@ export async function cacheAllCsaSheets(
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction([SHEETS_STORE, META_STORE], 'readwrite');
       const sheetsStore = tx.objectStore(SHEETS_STORE);
+      sheetsStore.clear();
       for (const rec of records) {
         sheetsStore.put(rec);
       }
-      tx.objectStore(META_STORE).put({ key: 'lastFullSyncAt', value: syncTs });
+      const metaStore = tx.objectStore(META_STORE);
+      metaStore.put({ key: 'lastFullSyncAt', value: syncTs });
+      metaStore.put({ key: 'schemaVersion', value: CSA_CATALOG_SCHEMA_VERSION });
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
@@ -355,12 +432,20 @@ export async function cacheAllCsaSheets(
 }
 
 export async function clearCsaOfflineCache(): Promise<CsaOfflineCacheState> {
+  if (typeof window !== 'undefined' && 'caches' in window) {
+    try {
+      await window.caches.delete(CSA_POSTERS_CACHE_NAME);
+    } catch {
+      // ignore
+    }
+  }
   try {
     const db = await openCsaDb();
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction([SHEETS_STORE, META_STORE], 'readwrite');
       tx.objectStore(SHEETS_STORE).clear();
       tx.objectStore(META_STORE).delete('lastFullSyncAt');
+      tx.objectStore(META_STORE).delete('schemaVersion');
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });

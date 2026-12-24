@@ -4,7 +4,11 @@ import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import dotenv from 'dotenv';
 import path from 'path';
 import fs from 'fs';
-import { registerAuthRoutes } from './server/auth';
+import {
+  getAuthenticatedUserFromRequest,
+  registerAuthRoutes,
+} from './server/auth';
+import { registerArticleRoutes } from './server/articles';
 import { registerNasaRoutes } from './server/nasa';
 import {
   registerTeamChallengeRoutes,
@@ -26,6 +30,7 @@ const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 
 app.use(express.json({ limit: '10mb' }));
 registerAuthRoutes(app);
+registerArticleRoutes(app, getAuthenticatedUserFromRequest);
 registerNasaRoutes(app);
 registerTeamChallengeRoutes(app);
 registerCommunityChallengeRoutes(app);
@@ -834,8 +839,63 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    app.use(express.static(distPath, { maxAge: '1h', index: false }));
+    const sendNoCache = (res: Response) => {
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Expires', '0');
+    };
+
+    app.get('/sw.js', (_req: Request, res: Response) => {
+      const swFile = path.join(distPath, 'sw.js');
+      if (!fs.existsSync(swFile)) {
+        res.status(404).end();
+        return;
+      }
+      sendNoCache(res);
+      res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+      res.setHeader('Service-Worker-Allowed', '/');
+      res.sendFile(swFile);
+    });
+
+    app.get('/manifest.webmanifest', (_req: Request, res: Response) => {
+      const manifestFile = path.join(distPath, 'manifest.webmanifest');
+      if (!fs.existsSync(manifestFile)) {
+        res.status(404).end();
+        return;
+      }
+      res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.sendFile(manifestFile);
+    });
+
+    app.use(
+      express.static(distPath, {
+        index: false,
+        setHeaders: (res, filePath) => {
+          const normalized = filePath.replace(/\\/g, '/');
+          if (normalized.endsWith('/index.html') || normalized.endsWith('/sw.js')) {
+            sendNoCache(res);
+          } else if (normalized.endsWith('.webmanifest')) {
+            res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+            res.setHeader('Cache-Control', 'public, max-age=3600');
+          } else if (normalized.includes('/assets/aistudio/')) {
+            res.setHeader('Cache-Control', 'public, max-age=3600, must-revalidate');
+          } else if (/\/assets\/.+-[A-Za-z0-9_-]{6,}\.(js|css)$/.test(normalized)) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          } else {
+            res.setHeader('Cache-Control', 'public, max-age=3600');
+          }
+        },
+      })
+    );
+
+    // Prevent missing static assets from returning index.html with 200 status
+    app.use('/assets', (_req: Request, res: Response) => {
+      res.status(404).end();
+    });
+
     app.get('*', (_req: Request, res: Response) => {
+      sendNoCache(res);
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }

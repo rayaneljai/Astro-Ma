@@ -30,13 +30,24 @@ import {
   Activity,
   PanelLeftClose,
   GraduationCap,
+  Newspaper,
+  Star,
 } from 'lucide-react';
+import {
+  FAVORITES_STORAGE_KEY,
+  FAVORITES_UPDATED_EVENT,
+  FavoriteTarget,
+  readFavoriteKeys,
+  resolveFavoriteEntries,
+  writeFavoriteKeys,
+} from '../utils/planetaryFavorites';
 import { soundEngine } from '../utils/audio';
 import {
   exportCompleteEncyclopediaPdf,
   CompletePdfProgress,
 } from '../utils/exportCompleteBookPdf';
 import { useSettings } from '../context/SettingsContext';
+import { useAuth } from '../context/AuthContext';
 import { AstronomyStatsWidgets } from './AstronomyStatsWidgets';
 import { AstronomicalAlertsBanner } from './AstronomicalAlertsBanner';
 import { SolarFlareAlertWidget } from './SolarFlareAlertWidget';
@@ -67,6 +78,7 @@ export type ActiveView =
   | 'ar-orbits'
   | 'comparison'
   | 'nasa-news'
+  | 'articles'
   | 'mythology'
   | 'pdf-studio';
 
@@ -74,6 +86,7 @@ interface MainMenuProps {
   onNavigate: (view: ActiveView) => void;
   onOpenPrivacy: () => void;
   onOpenQuiz: () => void;
+  onOpenInfoTarget?: (target: FavoriteTarget) => void;
   onExplorePlanet?: (planetId: string) => void;
 }
 
@@ -387,6 +400,19 @@ const MENU_ITEMS: MenuItem[] = [
     accentIconBgDark: 'bg-indigo-500/12',
     accentIconBgLight: 'bg-indigo-50',
   },
+  {
+    id: 'articles',
+    view: 'articles',
+    category: 'observe',
+    titleFr: 'Articles NASA / ASC',
+    titleEn: 'NASA / CSA Articles',
+    descFr: 'Lisez les dossiers officiels et publiez vos articles sourcés.',
+    descEn: 'Read official dossiers and publish your cited articles.',
+    icon: Newspaper,
+    accentClass: 'text-amber-400',
+    accentIconBgDark: 'bg-amber-500/12',
+    accentIconBgLight: 'bg-amber-50',
+  },
 
   // APPRENDRE (6 compact modules — even 2x3 grid)
   {
@@ -516,9 +542,11 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   onNavigate,
   onOpenPrivacy,
   onOpenQuiz,
+  onOpenInfoTarget,
   onExplorePlanet,
 }) => {
   const { effectiveTheme, language, t } = useSettings();
+  const { openAuthModal } = useAuth();
   const isLight = effectiveTheme === 'light';
   const isEn = language === 'en';
 
@@ -526,6 +554,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [showLivePanel, setShowLivePanel] = useState(false);
   const [showTutorial, setShowTutorial] = useState(false);
+  const [favoriteKeys, setFavoriteKeys] = useState<string[]>(() => readFavoriteKeys());
 
   const [pdfAllBusy, setPdfAllBusy] = useState(false);
   const [pdfAllProgress, setPdfAllProgress] = useState<CompletePdfProgress | null>(null);
@@ -537,13 +566,55 @@ export const MainMenu: React.FC<MainMenuProps> = ({
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setShowLivePanel(false);
     };
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === FAVORITES_STORAGE_KEY) {
+        setFavoriteKeys(readFavoriteKeys());
+      }
+    };
+    const handleFavoritesUpdated = (e: Event) => {
+      const detail = (e as CustomEvent<{ keys?: string[] }>).detail;
+      if (Array.isArray(detail?.keys)) {
+        setFavoriteKeys(detail.keys);
+      } else {
+        setFavoriteKeys(readFavoriteKeys());
+      }
+    };
     window.addEventListener('astroma:open-live-panel', handleOpenLive);
     window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('storage', handleStorage);
+    window.addEventListener(FAVORITES_UPDATED_EVENT, handleFavoritesUpdated);
     return () => {
       window.removeEventListener('astroma:open-live-panel', handleOpenLive);
       window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('storage', handleStorage);
+      window.removeEventListener(FAVORITES_UPDATED_EVENT, handleFavoritesUpdated);
     };
   }, []);
+
+  const favoriteEntries = useMemo(
+    () => resolveFavoriteEntries(favoriteKeys),
+    [favoriteKeys]
+  );
+
+  const handleRemoveFavorite = (key: string) => {
+    soundEngine.playClickSound();
+    const next = favoriteKeys.filter((k) => k !== key);
+    setFavoriteKeys(next);
+    writeFavoriteKeys(next);
+  };
+
+  const handleHoloMove = (e: React.MouseEvent<HTMLButtonElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = ((e.clientX - rect.left) / rect.width) * 100;
+    const y = ((e.clientY - rect.top) / rect.height) * 100;
+    e.currentTarget.style.setProperty('--holo-x', `${x.toFixed(1)}%`);
+    e.currentTarget.style.setProperty('--holo-y', `${y.toFixed(1)}%`);
+  };
+
+  const handleHoloLeave = (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.currentTarget.style.setProperty('--holo-x', '50%');
+    e.currentTarget.style.setProperty('--holo-y', '35%');
+  };
 
   useEffect(() => {
     if (!showLivePanel) return;
@@ -624,7 +695,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
     observe: {
       labelFr: 'Observer le ciel',
       labelEn: 'Observe the sky',
-      gridClass: 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3.5 sm:gap-4',
+      gridClass: 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4',
     },
     learn: {
       labelFr: 'Apprendre & explorer',
@@ -684,11 +755,13 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         key={item.id}
         type="button"
         onClick={() => handleOpenItem(item)}
-        className={`group text-left flex flex-col justify-between p-6 sm:p-7 rounded-2xl border transition-all duration-200 cursor-pointer min-h-[196px] sm:min-h-[212px] hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 ${
+        onMouseMove={handleHoloMove}
+        onMouseLeave={handleHoloLeave}
+        className={`astroma-holo-card group text-left flex flex-col justify-between p-6 sm:p-7 rounded-2xl border transition-all duration-300 cursor-pointer min-h-[196px] sm:min-h-[212px] hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 ${
           isLight ? theme.cardLight : theme.cardDark
         }`}
       >
-        <div className="min-w-0">
+        <div className="relative z-10 min-w-0">
           <div className="flex items-start justify-between gap-4 mb-5">
             <div
               className={`w-12 h-12 rounded-2xl border flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105 ${
@@ -724,7 +797,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         </div>
 
         <div
-          className={`mt-5 inline-flex items-center gap-1.5 text-xs font-semibold tracking-wide transition-colors ${
+          className={`relative z-10 mt-5 inline-flex items-center gap-1.5 text-xs font-semibold tracking-wide transition-colors ${
             isLight ? theme.ctaLight : theme.ctaDark
           }`}
         >
@@ -747,10 +820,12 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         type="button"
         disabled={isPdfAction && pdfAllBusy}
         onClick={() => handleOpenItem(item)}
-        className={`relative overflow-hidden group text-left flex flex-col justify-between p-4 sm:p-5 rounded-2xl border transition-all duration-200 cursor-pointer min-h-[132px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 disabled:cursor-wait ${
+        onMouseMove={handleHoloMove}
+        onMouseLeave={handleHoloLeave}
+        className={`astroma-holo-card relative overflow-hidden group text-left flex flex-col justify-between p-4 sm:p-5 rounded-2xl border transition-all duration-300 cursor-pointer min-h-[132px] hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 disabled:cursor-wait ${
           isLight
-            ? 'bg-white/90 border-slate-200 hover:border-slate-400 text-slate-900'
-            : 'bg-slate-950/75 border-slate-800/90 hover:border-slate-600 text-slate-100'
+            ? 'bg-white/90 border-slate-200 hover:border-cyan-400/70 text-slate-900'
+            : 'bg-slate-950/75 border-slate-800/90 hover:border-cyan-400/50 text-slate-100'
         }`}
       >
         {isPdfAction && pdfAllBusy && (
@@ -943,6 +1018,142 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         <div className="lg:col-span-5">
           <MenuApodWidget variant="hero" onOpenResearch={() => onNavigate('nasa-news')} />
         </div>
+      </section>
+
+      {/* PINNED CELESTIAL FAVORITES QUICK ACCESS */}
+      <section
+        aria-label={isEn ? 'Pinned celestial favorites' : 'Astres favoris épinglés'}
+        className={`mb-8 rounded-2xl border px-4 py-3.5 sm:px-5 transition-colors ${
+          isLight
+            ? 'bg-white/85 border-amber-200/90 shadow-xs'
+            : 'bg-slate-950/65 border-amber-500/25'
+        }`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <Star
+              className={`w-4 h-4 shrink-0 ${
+                favoriteEntries.length > 0
+                  ? 'text-amber-400 fill-amber-400'
+                  : isLight
+                    ? 'text-amber-500'
+                    : 'text-amber-400/80'
+              }`}
+            />
+            <h2
+              className={`font-orbitron font-semibold text-xs sm:text-sm tracking-wide ${
+                isLight ? 'text-slate-800' : 'text-slate-100'
+              }`}
+            >
+              {isEn ? 'My Pinned Favorites' : 'Mes astres favoris'}
+            </h2>
+            {favoriteEntries.length > 0 && (
+              <span
+                className={`font-mono tabular-nums text-[11px] px-1.5 py-0.5 rounded-md ${
+                  isLight
+                    ? 'bg-amber-100 text-amber-900'
+                    : 'bg-amber-500/20 text-amber-300'
+                }`}
+              >
+                {favoriteEntries.length}
+              </span>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.playClickSound();
+              onNavigate('information');
+            }}
+            className={`inline-flex items-center gap-1 text-xs font-medium transition-colors cursor-pointer ${
+              isLight
+                ? 'text-amber-700 hover:text-amber-900'
+                : 'text-amber-300 hover:text-amber-200'
+            }`}
+          >
+            <span>
+              {favoriteEntries.length > 0
+                ? isEn
+                  ? 'Manage in sheets'
+                  : 'Gérer dans les fiches'
+                : isEn
+                  ? 'Browse planetary sheets'
+                  : 'Ouvrir les fiches planétaires'}
+            </span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        {favoriteEntries.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-2 mt-3">
+            {favoriteEntries.map((fav) => (
+              <div
+                key={fav.key}
+                className={`inline-flex items-center rounded-xl border text-xs transition-all ${
+                  isLight
+                    ? 'bg-amber-50/70 border-amber-200 hover:border-amber-400 text-slate-800'
+                    : 'bg-slate-900/80 border-amber-500/30 hover:border-amber-400/70 text-slate-100'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playClickSound();
+                    if (onOpenInfoTarget) {
+                      onOpenInfoTarget({ category: fav.category, id: fav.id });
+                    } else {
+                      onNavigate('information');
+                    }
+                  }}
+                  className="inline-flex items-center gap-2 pl-3 pr-2 py-1.5 cursor-pointer"
+                >
+                  <span
+                    className="w-2.5 h-2.5 rounded-full shrink-0 ring-1 ring-white/30"
+                    style={{ backgroundColor: fav.color }}
+                  />
+                  <span className="font-orbitron font-semibold whitespace-nowrap">
+                    {isEn ? fav.labelEn : fav.labelFr}
+                  </span>
+                  <span
+                    className={`hidden sm:inline text-[10px] font-mono ${
+                      isLight ? 'text-slate-500' : 'text-slate-400'
+                    }`}
+                  >
+                    {isEn ? fav.categoryLabelEn : fav.categoryLabelFr}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleRemoveFavorite(fav.key)}
+                  aria-label={
+                    isEn
+                      ? `Unpin ${fav.labelEn} from favorites`
+                      : `Retirer ${fav.labelFr} des favoris`
+                  }
+                  title={isEn ? 'Unpin favorite' : 'Retirer des favoris'}
+                  className={`pr-2.5 pl-1 py-1.5 cursor-pointer transition-colors ${
+                    isLight
+                      ? 'text-slate-400 hover:text-rose-600'
+                      : 'text-slate-500 hover:text-rose-400'
+                  }`}
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p
+            className={`text-xs mt-2 ${
+              isLight ? 'text-slate-600' : 'text-slate-400'
+            }`}
+          >
+            {isEn
+              ? 'Pin planets, moons, stars, or galaxies from their info sheets to jump straight back here.'
+              : 'Épinglez vos planètes, lunes, étoiles ou galaxies depuis leurs fiches pour y revenir en un clic depuis le menu.'}
+          </p>
+        )}
       </section>
 
       {/* FILTER BAR: "TOUT" FIRST + SEARCH */}
@@ -1298,6 +1509,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         onNavigate={onNavigate}
         onOpenLivePanel={() => setShowLivePanel(true)}
         onOpenQuiz={onOpenQuiz}
+        onOpenAuth={openAuthModal}
       />
     </div>
   );
